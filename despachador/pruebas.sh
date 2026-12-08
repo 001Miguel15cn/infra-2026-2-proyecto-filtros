@@ -6,7 +6,7 @@
 set -uo pipefail
  
 cd "$(dirname "$0")/.."
-MOTOR="$PWD/motor/motor"s
+MOTOR="$PWD/motor/motor"
 GENERAR="$PWD/motor/generar"
 COMPARAR="$PWD/motor/comparar"
 trabajo=$(mktemp -d)
@@ -24,7 +24,7 @@ arrancar() {  # puerto
 }
 esperar() {  # puerto
     for _ in $(seq 50); do
-        curl -s "http://127.0.0.1:$1/salud" > /dev/null && return 0
+        curl -s "http://127.0.0.1:$1/healthz" > /dev/null && return 0
         sleep 0.1
     done
     return 1
@@ -81,6 +81,38 @@ python3 despachador/despachador.py --trabajadores "http://127.0.0.1:19999,http:/
 [ $? -eq 0 ] && grep -q "se omite" "$trabajo/muerto.txt" \
     && ok "se omite y el lote sale completo" || falla "no omitió al trabajador caído"
  
+echo "Contrato del trabajador:"
+for ruta in healthz readyz salud; do
+    codigo=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18081/$ruta")
+    [ "$codigo" = 200 ] && ok "GET /$ruta da 200" || falla "GET /$ruta dio $codigo"
+done
+curl -s -D "$trabajo/cabeceras.txt" -o /dev/null -X POST "http://127.0.0.1:18081/procesar?filtros=gris" \
+    --data-binary @"$trabajo/lote/img5.ppm"
+grep -qi '^X-Tiempo-Ms: [0-9]' "$trabajo/cabeceras.txt" \
+    && ok "la respuesta trae X-Tiempo-Ms" || falla "falta X-Tiempo-Ms"
+grep -qi '^X-Hilos: [0-9]' "$trabajo/cabeceras.txt" \
+    && ok "la respuesta trae X-Hilos" || falla "falta X-Hilos"
+
+echo "Varias peticiones en vuelo contra una sola URL y reporte de throughput:"
+rm -rf "$trabajo/sal6" "$trabajo/servicio.csv"
+python3 despachador/despachador.py --trabajadores "http://127.0.0.1:18081" --filtros gris,gaussiano \
+    --concurrencia 4 --entorno local --n-trabajadores 1 --servicio-csv "$trabajo/servicio.csv" \
+    --entrada "$trabajo/lote" --salida "$trabajo/sal6" > "$trabajo/conc.txt" 2>&1
+[ $? -eq 0 ] && ok "el despachador con concurrencia 4 termina sin fallas" || { falla "falló con concurrencia 4"; cat "$trabajo/conc.txt"; }
+for i in 1 2 3 4 5 6 7 8; do
+    "$COMPARAR" "$trabajo/sal6/img$i.pgm" "$trabajo/dir$i.pgm" > /dev/null \
+        || falla "con concurrencia 4, img$i difiere de la salida directa"
+done
+grep -qE '^servicio.csv: local,1,4,8,[0-9]+\.[0-9]+$' "$trabajo/conc.txt" \
+    && ok "imprime la fila de servicio.csv (entorno,trabajadores,concurrencia,imagenes,segundos)" \
+    || falla "no imprimió la fila de servicio.csv"
+[ "$(head -1 "$trabajo/servicio.csv")" = "entorno,trabajadores,concurrencia,imagenes,segundos" ] \
+    && [ "$(wc -l < "$trabajo/servicio.csv")" -eq 2 ] \
+    && ok "--servicio-csv crea el archivo con encabezado y una fila" || falla "servicio.csv mal formado"
+python3 despachador/despachador.py --trabajadores "http://127.0.0.1:19999" --filtros gris --esperar 2 \
+    --entrada "$trabajo/lote" --salida "$trabajo/sal7" > "$trabajo/espera.txt" 2>&1
+[ $? -eq 2 ] && ok "--esperar se rinde con código 2 si ningún trabajador aparece" || falla "--esperar no se rindió con código 2"
+
 echo "Cadenas inválidas:"
 # El lote es de imágenes de color y sobel pide un canal: el motor lo rechaza.
 python3 despachador/despachador.py --trabajadores "$A" --filtros sobel \

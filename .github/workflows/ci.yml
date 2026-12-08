@@ -1,0 +1,23 @@
+name: ci
+
+# Compila el motor y corre las pruebas de corrección en cada push a main y en
+# cada pull request. No usa credenciales: el despliegue va en otro flujo.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compilar el motor (-Wall -Wextra, sin avisos)
+        run: make -C motor
+
+      - name: Pruebas de corrección (paralelo contra secuencial, con 1 y 8 hilos)
+        run: make -C motor pruebas
+
+      - name: Prueba de integración del despachador y el trabajador
+        run: bash despachador/pruebas.sh

@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Trabajador: expone el motor de filtros por HTTP.
 
-    GET  /salud                      -> 200 {"estado": "ok"}
+    GET  /healthz                    -> 200 si el proceso está vivo (liveness)
+    GET  /readyz                     -> 200 solo si el binario del motor está
+                                        presente y responde (readiness)
+    GET  /salud                      -> alias de /healthz
     POST /procesar?filtros=a,b,c     -> cuerpo: imagen PPM/PGM en crudo
-                                        respuesta: la imagen resultante
+                                        respuesta: la imagen resultante, con
+                                        las cabeceras X-Tiempo-Ms (lo que tardó
+                                        el motor) y X-Hilos (hilos con que corrió)
 
 Códigos de error: 400 (cadena o imagen inválida), 411/413 (cuerpo ausente o
 demasiado grande), 501 (filtro sin implementar), 504 (el motor se pasó del
@@ -37,6 +42,31 @@ turno = threading.BoundedSemaphore(int(os.environ.get("MAX_CONCURRENTES", "1")))
 FILTROS_OK = re.compile(r"^[a-z_]+(,[a-z_]+)*$")
 
 
+def motor_listo():
+    """Readiness: el binario existe, se puede ejecutar y responde.
+
+    Sin argumentos el motor imprime su uso y sale con código 2; que salga así
+    es lo que se entiende por "responde".
+    """
+    if not (os.path.isfile(MOTOR) and os.access(MOTOR, os.X_OK)):
+        return False
+    try:
+        r = subprocess.run([MOTOR], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 2
+
+
+def hilos_del_motor(entorno):
+    """Los hilos con que correrá OpenMP: OMP_NUM_THREADS, o los núcleos disponibles."""
+    if entorno.get("OMP_NUM_THREADS"):
+        return entorno["OMP_NUM_THREADS"]
+    try:
+        return str(len(os.sched_getaffinity(0)))
+    except AttributeError:
+        return str(os.cpu_count() or 1)
+
+
 class Manejador(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -52,8 +82,14 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def do_GET(self):
-        if urlparse(self.path).path == "/salud":
+        ruta = urlparse(self.path).path
+        if ruta in ("/healthz", "/salud"):
             self.responder(200, json.dumps({"estado": "ok"}), "application/json")
+        elif ruta == "/readyz":
+            if motor_listo():
+                self.responder(200, json.dumps({"estado": "listo"}), "application/json")
+            else:
+                self.responder(503, json.dumps({"estado": "motor no disponible"}), "application/json")
         else:
             self.responder(404, "no existe\n")
 
@@ -101,7 +137,9 @@ class Manejador(BaseHTTPRequestHandler):
                 with open(salida, "rb") as f:
                     imagen = f.read()
                 self.responder(200, imagen, "application/octet-stream",
-                               {"X-Milisegundos": "%.1f" % ms, "X-Trabajador": socket.gethostname()})
+                               {"X-Tiempo-Ms": "%.1f" % ms,
+                                "X-Hilos": hilos_del_motor(entorno),
+                                "X-Trabajador": socket.gethostname()})
             elif "sin implementar" in error:
                 self.responder(501, error + "\n")
             elif r.returncode in (1, 2):

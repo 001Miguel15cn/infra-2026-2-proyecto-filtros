@@ -193,3 +193,33 @@ De ellas depende que la comparación byte a byte signifique algo.
 3. **Las reducciones son sobre enteros.** El histograma acumula contadores
    enteros y Otsu trabaja sobre el histograma, así que el resultado no depende
    del orden en que los hilos acumulen.
+
+## Servicio completo en local
+
+Docker Compose levanta el despachador y uno o cuatro trabajadores. `N_TRABAJADORES`
+solo etiqueta la fila del CSV; `--scale trabajador=N` determina las réplicas.
+`--abort-on-container-exit` detiene el servicio al terminar el despachador y
+`--exit-code-from despachador` conserva su código de salida.
+
+Un trabajador:
+
+```console
+N_TRABAJADORES=1 docker compose -f deploy/local/docker-compose.yml up --build \
+  --scale trabajador=1 --abort-on-container-exit --exit-code-from despachador
+docker compose -f deploy/local/docker-compose.yml logs despachador
+docker compose -f deploy/local/docker-compose.yml down -v
+```
+
+Cuatro trabajadores:
+
+```console
+N_TRABAJADORES=4 docker compose -f deploy/local/docker-compose.yml up --build \
+  --scale trabajador=4 --abort-on-container-exit --exit-code-from despachador
+docker compose -f deploy/local/docker-compose.yml logs despachador
+docker compose -f deploy/local/docker-compose.yml down -v
+```
+
+## Despliegue en la nube
+
+La descripción de los manifiestos, el flujo de CI/despliegue y las evidencias
+pendientes está en [docs/03-despliegue.md](docs/03-despliegue.md).

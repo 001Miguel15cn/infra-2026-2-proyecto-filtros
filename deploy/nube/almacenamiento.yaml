@@ -1,0 +1,14 @@
+# Entrada y salida del lote. Solo lo monta el despachador; los trabajadores no
+# tocan disco compartido, que es lo que permite replicarlos sin coordinación.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lote-datos
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # 64 imágenes de 1024x1024 a color (3 MiB) más las salidas en grises:
+      # alrededor de 260 MiB.
+      storage: 2Gi
