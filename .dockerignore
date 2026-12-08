@@ -1,0 +1,19 @@
+# Contexto de construcción = raíz del repositorio. Se deja fuera lo que no
+# entra a ninguna imagen, y sobre todo los binarios y las imágenes generadas
+# en la máquina: si se colaran, make los daría por compilados y la imagen
+# llevaría un motor construido fuera del contenedor.
+.git
+.github
+.vscode
+.venv
+docs
+mediciones
+deploy
+motor/tests
+motor/motor
+motor/arnes
+motor/generar
+motor/comparar
+**/__pycache__
+**/*.ppm
+**/*.pgm

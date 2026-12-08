@@ -1,0 +1,20 @@
+# Lo que cambia entre una medición y la siguiente vive aquí, no en las
+# imágenes: hilos por réplica, cadena de filtros y concurrencia del despachador.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filtros-config
+data:
+  OMP_NUM_THREADS: "2"
+  FILTROS: "gris,gaussiano,sobel,otsu"
+  CONCURRENCIA: "8"
+  # Siempre el mismo nombre: lo resuelve el Service "trabajador".
+  URL_TRABAJADOR: "http://trabajador:8000"
+  # Solo rotula la fila de servicio.csv; debe coincidir con spec.replicas del
+  # Deployment (el despachador no se entera de cuántas réplicas hay).
+  N_TRABAJADORES: "3"
+  ENTORNO: "gke"
+  NUM_IMAGENES: "64"
+  ANCHO: "1024"
+  ALTO: "1024"
+  ESPERA_TRABAJADORES: "120"

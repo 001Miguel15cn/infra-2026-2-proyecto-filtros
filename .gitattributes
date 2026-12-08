@@ -1,0 +1,17 @@
+# Fin de línea LF en todo el texto, también en Windows. Un script con CRLF no
+# corre en Linux ("bash\r: bad interpreter") y rompe el flujo de Actions y los
+# contenedores.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+# Las imágenes de prueba son binarias: git no debe tocar sus bytes. Un PPM
+# puede contener la secuencia 0x0D 0x0A en los píxeles.
+*.ppm binary
+*.pgm binary

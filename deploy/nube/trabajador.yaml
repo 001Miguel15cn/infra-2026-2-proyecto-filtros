@@ -1,0 +1,91 @@
+# Trabajador: Deployment con tres réplicas y el Service que las reparte.
+# Las imágenes llevan marcadores (__IMAGEN_TRABAJADOR__) que el flujo de
+# Actions sustituye por la etiqueta inmutable ${{ github.sha }} antes de
+# aplicar; ninguna etiqueta es "latest".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trabajador
+  labels:
+    app: trabajador
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: trabajador
+  template:
+    metadata:
+      labels:
+        app: trabajador
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      # Repartir las réplicas entre nodos, para que la medición con tres no
+      # termine con las tres compitiendo por el mismo procesador.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: trabajador
+      containers:
+        - name: trabajador
+          image: __IMAGEN_TRABAJADOR__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: OMP_NUM_THREADS
+              valueFrom:
+                configMapKeyRef:
+                  name: filtros-config
+                  key: OMP_NUM_THREADS
+          # Sin requests y limits no se sabe cuánta máquina tenía cada réplica
+          # y la medición no se puede interpretar. El límite de CPU (2) es el
+          # número de hilos de OpenMP: con menos, el kernel frenaría a los hilos
+          # y con más habría hilos sin núcleo.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 768Mi
+          # El trabajador procesa una imagen a la vez; mientras el motor corre,
+          # una sonda puede tardar. Por eso los tiempos de espera son holgados:
+          # no se debe matar a una réplica que solo está ocupada.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+---
+# El reparto entre réplicas lo hace este Service; no se pide balanceador externo.
+apiVersion: v1
+kind: Service
+metadata:
+  name: trabajador
+  labels:
+    app: trabajador
+spec:
+  type: ClusterIP
+  selector:
+    app: trabajador
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

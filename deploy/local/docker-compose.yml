@@ -1,0 +1,70 @@
+# Servicio completo en la máquina local: un despachador y N trabajadores.
+#
+#   docker compose -f deploy/local/docker-compose.yml up --build --scale trabajador=1
+#   docker compose -f deploy/local/docker-compose.yml up --build --scale trabajador=4
+#
+# Para medir (el despachador termina al acabar el lote y se apaga todo):
+#
+#   N_TRABAJADORES=4 docker compose -f deploy/local/docker-compose.yml up --build \
+#       --scale trabajador=4 --abort-on-container-exit --exit-code-from despachador
+#   docker compose -f deploy/local/docker-compose.yml logs despachador | grep '^servicio.csv'
+#   docker compose -f deploy/local/docker-compose.yml down -v
+#
+# N_TRABAJADORES solo rotula la fila de mediciones/servicio.csv: el despachador
+# no sabe cuántas réplicas hay (así debe ser), y Compose no se lo cuenta.
+name: filtros
+
+services:
+  trabajador:
+    # El contexto es la raíz del repositorio: la imagen compila motor/.
+    build:
+      context: ../..
+      dockerfile: trabajador/Dockerfile
+    image: filtros-trabajador:local
+    environment:
+      # Hilos de OpenMP por trabajador. Con 4 núcleos físicos, 4 trabajadores
+      # de 2 hilos ya piden el doble de lo que hay: el reparto no crea
+      # capacidad nueva, y eso es parte de lo que se discute en el informe.
+      OMP_NUM_THREADS: "2"
+    # Sin "ports": con --scale varias réplicas no pueden publicar el mismo
+    # puerto del anfitrión, y solo el despachador las necesita, por la red.
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  despachador:
+    build:
+      context: ../..
+      dockerfile: despachador/Dockerfile
+    image: filtros-despachador:local
+    environment:
+      # Siempre el mismo nombre: la red de Compose resuelve "trabajador" a las
+      # réplicas y escoge una por conexión. Subir --scale no toca esta línea.
+      URL_TRABAJADOR: "http://trabajador:8000"
+      CONCURRENCIA: "8"
+      FILTROS: "gris,gaussiano,sobel,otsu"
+      ENTORNO: "local"
+      N_TRABAJADORES: "${N_TRABAJADORES:-1}"
+      NUM_IMAGENES: "64"
+      ANCHO: "1024"
+      ALTO: "1024"
+    volumes:
+      # Solo el despachador monta el almacenamiento (entrada/ y salida/).
+      - lote:/datos
+    depends_on:
+      trabajador:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  lote:

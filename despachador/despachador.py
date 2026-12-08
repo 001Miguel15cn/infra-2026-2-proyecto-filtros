@@ -10,6 +10,14 @@ trabajador no responde, su imagen vuelve a la cola para otro y no se le
 vuelve a enviar nada. Las imágenes que el trabajador rechaza (400, 501) no se
 reintentan, porque con otro trabajador darían lo mismo.
 
+Con --concurrencia N cada URL recibe hasta N peticiones en vuelo. Con una sola
+URL (el nombre del servicio, que la red reparte entre las réplicas) es lo que
+mantiene ocupados a varios trabajadores: el despachador no sabe cuántos hay.
+
+Al terminar imprime la fila de throughput para mediciones/servicio.csv
+(entorno,trabajadores,concurrencia,imagenes,segundos) y, con --servicio-csv, la
+agrega a ese archivo.
+
 Código de salida: 0 si todas salieron, 1 si alguna falló, 2 si no hay
 trabajadores disponibles o los argumentos están mal.
 """
@@ -25,11 +33,14 @@ import urllib.request
 
 
 def consultar_salud(url, tiempo=3):
-    try:
-        with urllib.request.urlopen(url.rstrip("/") + "/salud", timeout=tiempo) as r:
-            return r.status == 200
-    except (urllib.error.URLError, OSError):
-        return False
+    for ruta in ("/healthz", "/salud"):
+        try:
+            with urllib.request.urlopen(url.rstrip("/") + ruta, timeout=tiempo) as r:
+                if r.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError):
+            continue
+    return False
 
 
 def enviar(url, filtros, datos, tiempo_max):
@@ -48,8 +59,9 @@ def enviar(url, filtros, datos, tiempo_max):
 
 def main():
     ap = argparse.ArgumentParser(description="Reparte un lote de imágenes entre trabajadores.")
-    ap.add_argument("--trabajadores", default=os.environ.get("TRABAJADORES", ""),
-                    help="URLs separadas por comas (o variable TRABAJADORES)")
+    ap.add_argument("--trabajadores",
+                    default=os.environ.get("TRABAJADORES") or os.environ.get("URL_TRABAJADOR", ""),
+                    help="URLs separadas por comas (o variable TRABAJADORES / URL_TRABAJADOR)")
     ap.add_argument("--filtros", required=True, help="cadena de filtros, por ejemplo gris,gaussiano")
     ap.add_argument("--entrada", required=True, help="carpeta con los .ppm y .pgm del lote")
     ap.add_argument("--salida", required=True, help="carpeta donde se escriben los resultados")
@@ -57,7 +69,21 @@ def main():
     ap.add_argument("--reintentos", type=int, default=2,
                     help="veces que una imagen vuelve a la cola si su trabajador cae")
     ap.add_argument("--tiempo-max", type=float, default=300, help="segundos por petición")
+    ap.add_argument("--concurrencia", type=int, default=int(os.environ.get("CONCURRENCIA", "1")),
+                    help="peticiones en vuelo por URL (o variable CONCURRENCIA)")
+    ap.add_argument("--esperar", type=float, default=float(os.environ.get("ESPERA_TRABAJADORES", "0")),
+                    help="segundos que espera a que algún trabajador responda antes de rendirse")
+    ap.add_argument("--entorno", default=os.environ.get("ENTORNO", "local"),
+                    help="rótulo de la fila de servicio.csv, por ejemplo local o gke")
+    ap.add_argument("--n-trabajadores", type=int,
+                    default=int(os.environ["N_TRABAJADORES"]) if os.environ.get("N_TRABAJADORES") else None,
+                    help="réplicas detrás de la URL, solo para rotular servicio.csv "
+                         "(por defecto, el número de URLs)")
+    ap.add_argument("--servicio-csv", help="agrega la fila de throughput a este archivo CSV")
     a = ap.parse_args()
+    if a.concurrencia < 1:
+        print("despachador: --concurrencia tiene que ser al menos 1", file=sys.stderr)
+        return 2
 
     urls = [u.strip() for u in a.trabajadores.split(",") if u.strip()]
     if not urls:
@@ -69,11 +95,16 @@ def main():
         return 2
     os.makedirs(a.salida, exist_ok=True)
 
-    vivos = []
+    # Con --esperar, el despachador aguanta a que los trabajadores terminen de
+    # arrancar (en Kubernetes el Job puede empezar antes que las réplicas).
+    limite = time.time() + a.esperar
+    while True:
+        vivos = [u for u in urls if consultar_salud(u)]
+        if vivos or time.time() >= limite:
+            break
+        time.sleep(2)
     for u in urls:
-        if consultar_salud(u):
-            vivos.append(u)
-        else:
+        if u not in vivos:
             print("despachador: %s no responde, se omite" % u, file=sys.stderr)
     if not vivos:
         print("despachador: ningún trabajador disponible", file=sys.stderr)
@@ -128,7 +159,7 @@ def main():
                 terminar(nombre, url, "falla %d: %s" % (codigo, cuerpo.decode("utf-8", "replace").strip()), ms)
 
     inicio = time.time()
-    hilos = [threading.Thread(target=hilo, args=(u,)) for u in vivos]
+    hilos = [threading.Thread(target=hilo, args=(u,)) for u in vivos for _ in range(a.concurrencia)]
     for h in hilos:
         h.start()
     for h in hilos:
@@ -157,6 +188,20 @@ def main():
           (len(imagenes), len(imagenes) - fallas, fallas, total))
     for t, n in sorted(por_trabajador.items()):
         print("  %s: %d" % (t, n))
+
+    fila = [a.entorno,
+            a.n_trabajadores if a.n_trabajadores is not None else len(vivos),
+            a.concurrencia, len(imagenes) - fallas, "%.2f" % total]
+    print("servicio.csv: " + ",".join(str(c) for c in fila))
+    if a.servicio_csv:
+        nuevo_archivo = not os.path.exists(a.servicio_csv) or os.path.getsize(a.servicio_csv) == 0
+        # Fin de línea "\n": mediciones/motor.csv también lo usa, y el módulo csv
+        # por defecto escribe "\r\n".
+        with open(a.servicio_csv, "a", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            if nuevo_archivo:
+                w.writerow(["entorno", "trabajadores", "concurrencia", "imagenes", "segundos"])
+            w.writerow(fila)
 
     if a.informe:
         with open(a.informe, "w", newline="") as f:

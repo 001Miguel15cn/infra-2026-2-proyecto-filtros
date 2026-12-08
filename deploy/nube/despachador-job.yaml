@@ -1,0 +1,44 @@
+# El despachador corre el lote y termina. Un Job no se puede modificar una vez
+# creado: para repetir una medición se borra y se vuelve a aplicar
+# (kubectl delete job despachador --ignore-not-found).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: despachador
+  labels:
+    app: despachador
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app: despachador
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        # El volumen se monta con root como dueño; fsGroup lo deja escribible.
+        fsGroup: 10001
+      containers:
+        - name: despachador
+          image: __IMAGEN_DESPACHADOR__
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: filtros-config
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: datos
+              mountPath: /datos
+      volumes:
+        - name: datos
+          persistentVolumeClaim:
+            claimName: lote-datos
