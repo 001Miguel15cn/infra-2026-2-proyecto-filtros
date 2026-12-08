@@ -15,10 +15,7 @@ en Docker Compose y después en Google Kubernetes Engine.
 
 | Criterio | Archivo |
 |---|---|
-| Corrección de los filtros nuevos | [02-motor.md](02-motor.md) |
-| Paralelización con OpenMP | [02-motor.md](02-motor.md) |
-| Instrumentación y análisis | [02-motor.md](02-motor.md) |
+| Corrección, Paralelización e Instrumentación | [02-motor.md](02-motor.md) |
 | Separación de componentes y despliegue local | [01-arquitectura.md](01-arquitectura.md) y [03-despliegue.md](03-despliegue.md) |
-| Despliegue en la nube con Kubernetes | [03-despliegue.md](03-despliegue.md) |
-| Automatización y calidad de código | [03-despliegue.md](03-despliegue.md) |
-| Informe y conclusiones | Este índice y [04-conclusiones.md](04-conclusiones.md) |
+| Despliegue en la nube y Automatización y calidad de código | [03-despliegue.md](03-despliegue.md) |
+| Informe y conclusiones | [04-conclusiones.md](04-conclusiones.md) |
