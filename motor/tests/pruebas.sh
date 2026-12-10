@@ -118,6 +118,63 @@ for tam in "1 1" "2 3" "5 1" "1 7" "16 16" "17 33"; do
         ./comparar "$trabajo/ts-sec" "$trabajo/ts-par"
 done
 
+echo "Otsu:"
+# Otsu pide un canal. Las salidas esperadas de tests/datos/ las calculó
+# tests/esperado_otsu.py, aparte.
+./motor otsu tests/datos/gris.pgm "$trabajo/otsu_gris.pgm"
+revisar "otsu sobre la imagen de prueba de 4x3" \
+    ./comparar "$trabajo/otsu_gris.pgm" tests/datos/otsu_gris.pgm
+./motor otsu "$trabajo/medio_gris.pgm" "$trabajo/otsu_medio.pgm"
+revisar "otsu sobre 37x41, contra la implementación aparte" \
+    ./comparar "$trabajo/otsu_medio.pgm" tests/datos/otsu_medio.pgm
+./motor otsu_atomico "$trabajo/medio_gris.pgm" "$trabajo/otsu_atomico_medio.pgm"
+revisar "otsu_atomico sobre 37x41, contra la implementación aparte" \
+    ./comparar "$trabajo/otsu_atomico_medio.pgm" tests/datos/otsu_medio.pgm
+
+# Imagen constante (todos los píxeles en 200): t*=0, así que todos salen 255.
+printf 'P5\n5 4\n255\n' > "$trabajo/doscientos.pgm"
+head -c 20 /dev/zero | tr '\0' '\377' >> "$trabajo/doscientos.pgm"
+./motor otsu "$trabajo/constante.pgm" "$trabajo/otsu_constante.pgm"
+revisar "otsu de una imagen constante (200) da 255 en todos los píxeles" \
+    ./comparar "$trabajo/otsu_constante.pgm" "$trabajo/doscientos.pgm"
+
+# Imagen bimodal (10 píxeles en 20 y 10 en 220): binariza en 0 y 255.
+printf 'P5\n5 4\n255\n' > "$trabajo/bimodal.pgm"
+head -c 10 /dev/zero | tr '\0' '\024' >> "$trabajo/bimodal.pgm"
+head -c 10 /dev/zero | tr '\0' '\334' >> "$trabajo/bimodal.pgm"
+printf 'P5\n5 4\n255\n' > "$trabajo/bimodal_esperado.pgm"
+head -c 10 /dev/zero >> "$trabajo/bimodal_esperado.pgm"
+head -c 10 /dev/zero | tr '\0' '\377' >> "$trabajo/bimodal_esperado.pgm"
+./motor otsu "$trabajo/bimodal.pgm" "$trabajo/otsu_bimodal.pgm"
+revisar "otsu de una imagen bimodal separa las dos clases en 0 y 255" \
+    ./comparar "$trabajo/otsu_bimodal.pgm" "$trabajo/bimodal_esperado.pgm"
+
+echo "Otsu y cadena completa, paralelo contra secuencial, imagen de 512x512:"
+./motor otsu "$trabajo/s_grande.pgm" "$trabajo/otsu-sec" --secuencial
+./motor gris,gaussiano,sobel,otsu "$trabajo/s_grande.ppm" "$trabajo/lote-sec" --secuencial
+for hilos in 1 8; do
+    OMP_NUM_THREADS=$hilos ./motor otsu "$trabajo/s_grande.pgm" "$trabajo/otsu-par$hilos"
+    revisar "otsu idéntico a la secuencial con $hilos hilos" \
+        ./comparar "$trabajo/otsu-par$hilos" "$trabajo/otsu-sec"
+    OMP_NUM_THREADS=$hilos ./motor otsu_atomico "$trabajo/s_grande.pgm" "$trabajo/otsu-at$hilos"
+    revisar "otsu_atomico idéntico a la secuencial con $hilos hilos" \
+        ./comparar "$trabajo/otsu-at$hilos" "$trabajo/otsu-sec"
+    OMP_NUM_THREADS=$hilos ./motor gris,gaussiano,sobel,otsu "$trabajo/s_grande.ppm" "$trabajo/lote-par$hilos"
+    revisar "gris,gaussiano,sobel,otsu idéntica a la secuencial con $hilos hilos" \
+        ./comparar "$trabajo/lote-par$hilos" "$trabajo/lote-sec"
+done
+
+echo "Tamaños pequeños y bordes, otsu:"
+for tam in "1 1" "2 3" "5 1" "1 7" "16 16" "17 33"; do
+    ./generar "$trabajo/t.ppm" $tam > /dev/null
+    ./motor gris "$trabajo/t.ppm" "$trabajo/t.pgm"
+    ./motor otsu "$trabajo/t.pgm" "$trabajo/to-sec" --secuencial
+    OMP_NUM_THREADS=8 ./motor otsu "$trabajo/t.pgm" "$trabajo/to-par"
+    OMP_NUM_THREADS=8 ./motor otsu_atomico "$trabajo/t.pgm" "$trabajo/to-at"
+    revisar "otsu ${tam/ /x}: paralelo y atómico iguales a la secuencial" bash -c \
+        "./comparar '$trabajo/to-sec' '$trabajo/to-par' && ./comparar '$trabajo/to-sec' '$trabajo/to-at'"
+done
+
 echo "Filtro desconocido:"
 # El motor sale con código 1 al rechazar la cadena, así que su salida se
 # recoge antes de buscar en ella: con pipefail, la tubería heredaría ese
