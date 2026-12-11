@@ -1,0 +1,69 @@
+name: desplegar
+
+# Compila y prueba el motor, construye las imágenes con la etiqueta inmutable
+# ${{ github.sha }}, las publica en Artifact Registry y aplica deploy/nube/
+# sobre el clúster de GKE usando Workload Identity Federation (sin llaves).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  GCP_PROJECT: keen-gift-517320-b2
+  AR_REGION: us-central1
+  AR_REPO: filtros
+  GKE_CLUSTER: ${{ vars.GKE_CLUSTER || 'filtros-gke' }}
+  GKE_LOCATION: ${{ vars.GKE_LOCATION || 'us-central1-a' }}
+
+jobs:
+  construir-y-desplegar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Compilar y probar el motor (-Wall -Wextra)
+        run: |
+          make -C motor
+          make -C motor pruebas
+
+      - name: Autenticarse en Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA }}
+
+      - name: Configurar gcloud y gke-gcloud-auth-plugin
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      - name: Publicar imágenes en Artifact Registry
+        run: |
+          gcloud auth configure-docker "${AR_REGION}-docker.pkg.dev" --quiet
+          IMAGEN_TRAB="${AR_REGION}-docker.pkg.dev/${GCP_PROJECT}/${AR_REPO}/trabajador:${{ github.sha }}"
+          IMAGEN_DESP="${AR_REGION}-docker.pkg.dev/${GCP_PROJECT}/${AR_REPO}/despachador:${{ github.sha }}"
+          docker build -f trabajador/Dockerfile -t "$IMAGEN_TRAB" .
+          docker build -f despachador/Dockerfile -t "$IMAGEN_DESP" .
+          docker push "$IMAGEN_TRAB"
+          docker push "$IMAGEN_DESP"
+
+      - name: Aplicar manifiestos en GKE
+        run: |
+          IMAGEN_TRAB="${AR_REGION}-docker.pkg.dev/${GCP_PROJECT}/${AR_REPO}/trabajador:${{ github.sha }}"
+          IMAGEN_DESP="${AR_REGION}-docker.pkg.dev/${GCP_PROJECT}/${AR_REPO}/despachador:${{ github.sha }}"
+          gcloud container clusters get-credentials "$GKE_CLUSTER" \
+            --location "$GKE_LOCATION" \
+            --project "$GCP_PROJECT"
+          sed -i "s|__IMAGEN_TRABAJADOR__|${IMAGEN_TRAB}|g" deploy/nube/trabajador.yaml
+          sed -i "s|__IMAGEN_DESPACHADOR__|${IMAGEN_DESP}|g" deploy/nube/despachador-job.yaml
+          kubectl apply -f deploy/nube/almacenamiento.yaml
+          kubectl apply -f deploy/nube/configmap.yaml
+          kubectl apply -f deploy/nube/trabajador.yaml
+          kubectl rollout status deployment/trabajador --timeout=300s
+          kubectl delete job despachador --ignore-not-found
+          kubectl apply -f deploy/nube/despachador-job.yaml
