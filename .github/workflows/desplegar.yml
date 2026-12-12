@@ -13,7 +13,7 @@ env:
   AR_REGION: us-central1
   AR_REPO: filtros
   GKE_CLUSTER: ${{ vars.GKE_CLUSTER || 'filtros-gke' }}
-  GKE_LOCATION: ${{ vars.GKE_LOCATION || 'us-central1-a' }}
+  GKE_LOCATION: ${{ vars.GKE_LOCATION || 'us-central1' }}
 
 jobs:
   construir-y-desplegar:
