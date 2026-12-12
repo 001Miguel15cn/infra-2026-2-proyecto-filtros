@@ -10,6 +10,7 @@
 #include <omp.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -18,6 +19,15 @@
 namespace {
 
 Imagen aplicar(const std::string& filtro, const Imagen& entrada, bool secuencial) {
+    // "cadena" es la del servicio: gris, gaussiano, sobel y otsu, cada una con
+    // la salida de la anterior. Lleva un nombre sin comas para no romper el CSV.
+    if (filtro == "cadena") {
+        Imagen actual = secuencial ? gris_secuencial(entrada) : gris_paralelo(entrada);
+        actual = secuencial ? gaussiano_secuencial(actual) : gaussiano_paralelo(actual);
+        actual = secuencial ? sobel_secuencial(actual) : sobel_paralelo(actual);
+        return secuencial ? otsu_secuencial(actual) : otsu_paralelo(actual);
+    }
+    if (filtro == "gaussiano_directo") return gaussiano_directo(entrada);
     if (filtro == "gris") return secuencial ? gris_secuencial(entrada) : gris_paralelo(entrada);
     if (filtro == "caja") return secuencial ? caja_secuencial(entrada) : caja_paralelo(entrada);
     if (filtro == "gaussiano") {
@@ -30,6 +40,29 @@ Imagen aplicar(const std::string& filtro, const Imagen& entrada, bool secuencial
     if (filtro == "otsu") return secuencial ? otsu_secuencial(entrada) : otsu_paralelo(entrada);
     if (filtro == "otsu_atomico") return otsu_atomico(entrada);
     throw std::runtime_error("filtro desconocido: " + filtro);
+}
+
+// Cronometra solo el barrido de los 255 umbrales de Otsu. Dura microsegundos,
+// así que cada medida es el promedio de VUELTAS llamadas seguidas. El
+// histograma se calcula antes y fuera del cronómetro.
+int medir_barrido(const Imagen& e, int repeticiones, bool encabezado) {
+    const int VUELTAS = 20000;
+    std::uint64_t h[256] = {};
+    for (unsigned char v : e.datos) ++h[v];
+    if (encabezado) std::cout << "filtro,hilos,repeticion,milisegundos\n";
+    volatile int sumidero = 0;
+    for (int r = 1; r <= repeticiones; ++r) {
+        const double inicio = omp_get_wtime();
+        for (int k = 0; k < VUELTAS; ++k) {
+            // Sin esta barrera el compilador puede sacar la llamada del ciclo,
+            // porque el histograma no cambia entre vueltas.
+            asm volatile("" ::: "memory");
+            sumidero = sumidero + barrido_otsu(h, e.datos.size());
+        }
+        const double ms = (omp_get_wtime() - inicio) * 1000.0 / VUELTAS;
+        std::cout << "barrido_otsu,1," << r << "," << ms << "\n";
+    }
+    return 0;
 }
 
 }  // namespace
@@ -62,6 +95,7 @@ int main(int argc, char** argv) {
 
     try {
         const Imagen entrada = leer(ruta);
+        if (filtro == "barrido_otsu") return medir_barrido(entrada, repeticiones, encabezado);
         const int hilos = secuencial ? 1 : omp_get_max_threads();
         if (encabezado) std::cout << "filtro,hilos,repeticion,milisegundos\n";
 

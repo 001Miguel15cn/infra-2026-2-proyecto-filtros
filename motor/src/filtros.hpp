@@ -3,6 +3,8 @@
 
 #include "imagen.hpp"
 
+#include <cstdint>
+
 // Escala de grises con la ponderación BT.601. Entra un PPM de color y sale
 // un PGM de un canal. Cada píxel de salida depende solo del píxel de entrada
 // en la misma posición.
@@ -18,6 +20,11 @@ Imagen caja_paralelo(const Imagen& e);
 // una pasada horizontal y otra vertical sobre el resultado intermedio.
 Imagen gaussiano_secuencial(const Imagen& e);
 Imagen gaussiano_paralelo(const Imagen& e);
+
+// Forma directa en 2D con la máscara completa de 5x5 (25 multiplicaciones por
+// componente). Es secuencial y existe solo para compararla en tiempo con la
+// separable; da la misma salida porque los pesos son enteros.
+Imagen gaussiano_directo(const Imagen& e);
 
 // Misma salida que gaussiano_paralelo, pero por bandas de filas para que la
 // intermedia quepa en caché. Se pide con el nombre "gaussiano_bandas".
@@ -35,5 +42,9 @@ Imagen otsu_paralelo(const Imagen& e);
 // Misma salida, con un histograma compartido protegido con atomic. Solo para
 // la comparación contra el de histogramas privados.
 Imagen otsu_atomico(const Imagen& e);
+
+// Solo el barrido de los 255 umbrales, sobre un histograma ya calculado. Se
+// expone para cronometrarlo aparte y estimar con Amdahl su fracción del total.
+int barrido_otsu(const std::uint64_t* histograma, std::uint64_t total);
 
 #endif

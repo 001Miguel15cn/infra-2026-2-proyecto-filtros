@@ -44,8 +44,12 @@ del primer `for`.
   mediana de las otras cuatro.
 - Hilos: 1, 2, 4 y 8, con `OMP_NUM_THREADS`.
 - Speedup = T(1 hilo) / T(p hilos) del mismo filtro; eficiencia = speedup / p.
-- `bash bench/medir.sh imagen.ppm gaussiano gaussiano_bandas` deja
-  `mediciones/motor.csv`, y `python3 bench/resumir.py` saca las tablas.
+- `bash bench/todo.sh` corre todas las mediciones de este archivo (gaussiano,
+  gaussiano por bandas, Sobel, Otsu privado y atómico, cadena completa, forma
+  directa 5x5 y barrido de Otsu) en una sola pasada y deja
+  `mediciones/motor.csv`. `python3 bench/informe.py` imprime de ahí las tablas,
+  la gráfica de speedup y la estimación de Amdahl. Gaussiano, por bandas y
+  cadena reciben el PPM de color; Sobel y Otsu, el PGM en grises.
 
 Máquina: Intel(R) Core(TM) i5-3470 CPU @ 3.20GHz; 1 socket × 4 núcleos
 físicos, 1 hilo por núcleo (4 CPU totales; `nproc`: 4). `free -h` informa 11Gi
@@ -57,6 +61,11 @@ Debian GNU/Linux 13.8 (trixie); compilador `g++ (Debian 14.2.0-19)` con
 Las mediciones de Gaussiano de las tablas siguientes se realizaron en otra PC,
 distinta de la descrita aquí; sus tiempos y speedups no corresponden a esta
 máquina. Las mediciones de Sobel sí corresponden a la máquina descrita arriba.
+
+**TODO:** el enunciado pide que todas las tablas salgan de la misma máquina.
+Correr `bash bench/todo.sh` en la máquina declarada, reemplazar con
+`python3 bench/informe.py` las tablas del gaussiano (y las de Sobel, para que
+todo venga de la misma corrida) y quitar este aviso.
 
 ## Resultados
 
@@ -90,6 +99,37 @@ Antes y después a igual número de hilos:
 La versión de dos pasadas deja de mejorar a partir de 4 hilos (189 ms con 4 y
 190 con 8). La de bandas sigue bajando hasta 8 hilos y con 4 mantiene una
 eficiencia de 0.87.
+
+## Gaussiano separable contra la forma directa 5x5
+
+La máscara de 5x5 del gaussiano es el producto externo del núcleo binomial
+consigo mismo, $K_{ij}=k_i k_j$, y por eso se puede aplicar de dos maneras:
+
+- **Directa:** cada componente de salida suma 25 productos de la vecindad de
+  5x5, con pesos enteros $k_ik_j$ y una división final entre 256.
+- **Separable:** una pasada horizontal y otra vertical de 5 productos cada una,
+  es decir, 10 por componente.
+
+La forma directa está en `gaussiano_directo` (`motor/src/filtros.cpp`), solo
+secuencial, y existe para esta comparación. Da la misma salida que la
+separable byte a byte: los pesos son enteros, las sumas en `double` son
+exactas (valores menores que $255\cdot 256$) y dividir entre 256 o dos veces
+entre 16 es exacto, de modo que el redondeo final recibe el mismo número. La
+prueba `gaussiano_directo` de `make pruebas` lo comprueba contra las salidas
+esperadas de la imagen de 4x3 y de la de 37x41.
+
+Medición con **un solo hilo** (`OMP_NUM_THREADS=1`), imagen de 4096x4096 a
+color, mismo arnés:
+
+| forma | mediana (ms) | multiplicaciones por componente |
+|---|---|---|
+| directa 5x5 | XX | 25 |
+| separable | XX | 10 |
+
+**Lectura** (escribir con las cifras): la separable es XXx más rápida con un
+hilo. Esa mejora es algorítmica y no depende de los núcleos: se compara con lo
+que aportan los hilos al gaussiano en la tabla de Resultados (speedup de XX con
+4 hilos) y se concluye cuál de las dos pesa más.
 
 ## Optimización de localidad: fusión por bandas
 
@@ -544,20 +584,23 @@ más abajo.
 
 ### Corrección
 
-`make pruebas` compara (completar con lo que quede en `tests/pruebas.sh`):
+`make pruebas` (`tests/pruebas.sh`) compara:
 
-- `otsu` paralelo contra el secuencial en 512x512, con `OMP_NUM_THREADS=1` y `8`;
-- `otsu_atomico` contra el secuencial;
-- la cadena completa `gris,gaussiano,sobel,otsu`, paralela contra secuencial,
-  con 1 y con 8 hilos;
-- una imagen con dos niveles (mitad 50, mitad 200), cuya salida debe ser mitad
-  0 y mitad 255, y una imagen uniforme, que no debe fallar;
-- tamaños pequeños y no múltiplos del reparto (1x1, 2x3, 5x1, 1x7, 37x41);
-- que `otsu` sobre una imagen de color se rechace.
+- `otsu` y `otsu_atomico` contra la salida de `tests/esperado_otsu.py`, una
+  implementación aparte, sobre la imagen de 4x3 y sobre la de 37x41;
+- una imagen constante de valor 200, que debe salir toda en 255, y una imagen
+  bimodal (10 píxeles en 20 y 10 en 220), que debe salir mitad 0 y mitad 255;
+- `otsu`, `otsu_atomico` y la cadena completa `gris,gaussiano,sobel,otsu`,
+  paralelos contra la secuencial en 512x512, con `OMP_NUM_THREADS=1` y `8`;
+- tamaños de 1x1, 2x3, 5x1, 1x7, 16x16 y 17x33: `otsu` paralelo y atómico
+  contra la secuencial;
+- que `otsu` sobre una imagen de color se rechace antes de aplicar nada.
 
 ### Resultados
 
 Medianas de las cuatro repeticiones útiles, imagen de 4096x4096 en grises.
+Las tablas de esta sección salen de `python3 bench/informe.py` sobre
+`mediciones/motor.csv`.
 
 | hilos | mediana (ms) | speedup | eficiencia |
 |---|---|---|---|
@@ -585,6 +628,12 @@ número de hilos:
 | 4 | XX | XX | XX |
 | 8 | XX | XX | XX |
 
+### Gráfica de speedup
+
+TODO: pegar aquí el bloque `mermaid` que imprime `python3 bench/informe.py`
+(speedup de gaussiano, Sobel, Otsu y la cadena contra 1, 2, 4 y 8 hilos, más la
+recta ideal).
+
 **Lectura** (escribir al tener las cifras finales, apoyada solo en ellas):
 
 - Con **un solo hilo** la versión atómica ya es XX veces más lenta: ahí no hay
@@ -611,8 +660,8 @@ S(p)=\frac{1}{f+\frac{1-f}{p}}
 f=\frac{1/S(p)-1/p}{1-1/p}
 $$
 
-Cronometrando solo `umbral_otsu` sobre el histograma de la imagen de medición
-se obtuvo XX µs, que son el XX % del tiempo total con 1 hilo (XX ms). Con los
+Cronometrando solo el barrido (`barrido_otsu` del arnés, promedio de 20 000
+llamadas sobre el histograma de la imagen de medición) se obtuvo XX µs, que son el XX % del tiempo total con 1 hilo (XX ms). Con los
 speedups medidos, $f$ vale XX con 2 hilos, XX con 4 y XX con 8.
 
 (Si $f$ resulta mucho mayor que el porcentaje del barrido, la diferencia no es
@@ -622,6 +671,10 @@ salida. Decirlo así.)
 ### Perfilado
 
 Herramienta: `perf stat` sobre `arnes`, con los mismos eventos que en Sobel:
+
+`bash bench/todo.sh` corre esto mismo si `perf` está instalado y deja
+`/tmp/perf_otsu_<hilos>.txt` y `/tmp/perf_otsu_atomico_<hilos>.txt`;
+`python3 bench/tabla_perf.py /tmp/perf_otsu_[0-9].txt` arma la tabla (y lo mismo con `perf_otsu_atomico_`). A mano:
 
 ```bash
 ./motor gris /tmp/medicion.ppm /tmp/medicion_gris.pgm

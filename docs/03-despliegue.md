@@ -184,8 +184,9 @@ pegar el manifiesto renderizado como evidencia.
 `.github/workflows/ci.yml` ejecuta en cada push a `main` y en cada pull
 request. Hace checkout, compila con `make -C motor` (el Makefile emplea
 `-Wall -Wextra`) y ejecuta `make -C motor pruebas` y
-`bash despachador/pruebas.sh`. No usa credenciales y no contiene pasos de
-Google Cloud, despliegue ni SonarQube.
+`bash despachador/pruebas.sh`. Ese trabajo no usa credenciales ni pasos de
+Google Cloud. Un segundo trabajo, `sonar`, corre el análisis estático (ver la
+sección de SonarQube).
 
 ### Autenticación en Google Cloud
 
@@ -205,9 +206,51 @@ de que las réplicas quedaron disponibles, junto con el commit desplegado.
 
 ### SonarQube
 
-TODO: pegar el análisis y la evidencia que identifica los dos hallazgos ya
-corregidos, con su estado final; incluir referencias a los cambios sin
-inventar la descripción de los hallazgos.
+**Cómo está integrado.** Como escáner dentro del flujo de Actions, declarado en
+el repositorio (no es la aplicación del *marketplace*):
+
+- [`sonar-project.properties`](../sonar-project.properties) fija el proyecto
+  (`infra-2026-2-proyecto-filtros`), las carpetas que se analizan
+  (`motor/src`, `motor/bench`, `despachador`, `trabajador`, `deploy`,
+  `.github`) y excluye las imágenes y `mediciones/`.
+- El trabajo `sonar` de [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+  hace `checkout` con `fetch-depth: 0` y corre `SonarSource/sonarqube-scan-action@v5`
+  contra el servidor de los secretos `SONAR_HOST_URL` y `SONAR_TOKEN`. El token
+  vive solo en los secretos del repositorio. En un pull request desde un fork
+  no hay secretos y el paso se omite.
+- Para analizar en local con el contenedor oficial, `deploy/local/sonarqube-compose.yml`
+  levanta `sonarqube:community` y el `sonar-scanner-cli`; el token se pasa por
+  variable de entorno.
+
+**Alcance.** La edición Community analiza Python, shell, Dockerfile y YAML, pero
+no C++. El código del motor se declara en `sonar.sources` por si se usa
+SonarCloud o una edición que lo soporte, y con Community queda sin analizar: los
+hallazgos de esta sección vienen del código Python (trabajador, despachador y
+scripts de `motor/bench`), los Dockerfile y los YAML.
+
+**Evidencia del análisis.** TODO: pegar la captura del tablero de SonarQube del
+proyecto y el enlace o salida de la corrida de Actions del trabajo `sonar`
+(fecha, commit y resumen de hallazgos).
+
+**Hallazgos corregidos.** TODO: completar con los dos hallazgos reales que
+reportó SonarQube; no describirlos de memoria. Para cada uno:
+
+| # | regla de Sonar y severidad | archivo y línea | commit de la corrección |
+|---|---|---|---|
+| 1 | TODO | TODO | TODO |
+| 2 | TODO | TODO | TODO |
+
+Antes y después del código de cada hallazgo:
+
+```diff
+TODO: diff del hallazgo 1 (git show <commit> -- <archivo>)
+```
+
+```diff
+TODO: diff del hallazgo 2
+```
+
+Estado final: TODO (captura del tablero sin esos dos hallazgos abiertos).
 
 ### Throughput de los cuatro escenarios
 

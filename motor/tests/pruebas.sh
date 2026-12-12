@@ -62,6 +62,13 @@ for filtro in gris caja gaussiano gaussiano_bandas; do
         ./comparar "$trabajo/$filtro-par" "$trabajo/$filtro-sec"
 done
 
+echo "Gaussiano directo 5x5 contra la separable:"
+./motor gaussiano_directo tests/datos/entrada.ppm "$trabajo/gdir.ppm"
+revisar "gaussiano_directo sobre la imagen de prueba" ./comparar "$trabajo/gdir.ppm" tests/datos/gaussiano.ppm
+./motor gaussiano_directo tests/datos/medio.ppm "$trabajo/gdir_medio.ppm"
+revisar "gaussiano_directo sobre 37x41, contra la implementación aparte" \
+    ./comparar "$trabajo/gdir_medio.ppm" tests/datos/gaussiano_medio.ppm
+
 echo "Tamaños pequeños y bordes, gaussiano:"
 # Imágenes más angostas o más bajas que el núcleo: todo es borde.
 for tam in "1 1" "2 3" "5 1" "1 7" "16 16" "17 33"; do

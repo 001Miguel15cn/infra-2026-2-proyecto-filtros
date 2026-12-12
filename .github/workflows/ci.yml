@@ -21,3 +21,22 @@ jobs:
 
       - name: Prueba de integración del despachador y el trabajador
         run: bash despachador/pruebas.sh
+
+  sonar:
+    # Análisis estático con el escáner oficial. Necesita los secretos
+    # SONAR_TOKEN y SONAR_HOST_URL; en un pull request desde un fork no existen
+    # y el trabajo se omite.
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # SonarQube necesita el historial para atribuir los hallazgos
+
+      - name: Escáner de SonarQube
+        if: ${{ env.SONAR_TOKEN != '' }}
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}

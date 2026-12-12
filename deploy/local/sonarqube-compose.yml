@@ -1,0 +1,34 @@
+# SonarQube oficial como contenedor, para analizar el repositorio en local.
+#
+#   docker compose -f deploy/local/sonarqube-compose.yml up -d sonarqube
+#   # esperar a http://localhost:9000 (admin/admin la primera vez), crear el
+#   # proyecto "infra-2026-2-proyecto-filtros" y generar un token
+#   SONAR_TOKEN=<token> docker compose -f deploy/local/sonarqube-compose.yml run --rm escaner
+#   docker compose -f deploy/local/sonarqube-compose.yml down -v
+#
+# El token se pasa por variable de entorno; no se escribe en el repositorio.
+services:
+  sonarqube:
+    image: sonarqube:community
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonar_datos:/opt/sonarqube/data
+      - sonar_extensiones:/opt/sonarqube/extensions
+
+  escaner:
+    image: sonarsource/sonar-scanner-cli
+    profiles: ["escaner"]
+    depends_on:
+      - sonarqube
+    environment:
+      SONAR_HOST_URL: "http://sonarqube:9000"
+      SONAR_TOKEN: "${SONAR_TOKEN}"
+    volumes:
+      - ../..:/usr/src
+
+volumes:
+  sonar_datos:
+  sonar_extensiones:
