@@ -226,31 +226,151 @@ el repositorio (no es la aplicación del *marketplace*):
 no C++. El código del motor se declara en `sonar.sources` por si se usa
 SonarCloud o una edición que lo soporte, y con Community queda sin analizar: los
 hallazgos de esta sección vienen del código Python (trabajador, despachador y
-scripts de `motor/bench`), los Dockerfile y los YAML.
+scripts de `motor/bench`), los Dockerfile y los YAML. El propio SonarQube lo
+avisa en el análisis: "8 unanalyzed C++ files were detected in this project
+during the last analysis. C++ cannot be analyzed with your current SonarQube
+edition". Tampoco se generaron reportes de cobertura, así que la cobertura es
+0.0 % y es la única condición que falla en el Quality gate (ver el estado
+final).
 
-**Evidencia del análisis.** TODO: pegar la captura del tablero de SonarQube del
-proyecto y el enlace o salida de la corrida de Actions del trabajo `sonar`
-(fecha, commit y resumen de hallazgos).
+**Cómo se corrió.** SonarQube Community Build en un contenedor local, dentro de
+un GitHub Codespace, con `deploy/local/sonarqube-compose.yml`, y el escáner
+oficial con el token en la variable `SONAR_TOKEN` (nunca en el repositorio):
 
-**Hallazgos corregidos.** TODO: completar con los dos hallazgos reales que
-reportó SonarQube; no describirlos de memoria. Para cada uno:
+```bash
+docker compose -f deploy/local/sonarqube-compose.yml up -d sonarqube
+export SONAR_TOKEN="<token>"
+docker compose -f deploy/local/sonarqube-compose.yml run --rm escaner
+```
+
+El trabajo `sonar` de Actions no se usó, porque necesita un servidor accesible
+desde internet y el de esta sección era local (el trabajo se omite sin los
+secretos).
+
+**Evidencia del análisis (antes).** Análisis del 12 de diciembre de 2026 sobre
+el commit `a62eb36`: 9 hallazgos abiertos (8 de severidad Medium y 1 Low, 3 h 45
+min de esfuerzo estimado) y 679 líneas de código analizadas.
+
+![Tablero de SonarQube antes de corregir](img/sonar-antes-overview.png)
+
+![Lista de hallazgos antes de corregir](img/sonar-antes-issues.png)
+
+Los 9 hallazgos eran:
+
+| regla | archivo | resultado |
+|---|---|---|
+| `kubernetes:S6865` (token de la cuenta de servicio montado sin necesidad) | `deploy/nube/trabajador.yaml` L33 y `deploy/nube/despachador-job.yaml` L24 | **corregido** |
+| `kubernetes:S6897` (sin request de almacenamiento) | `deploy/nube/trabajador.yaml` L34 y `deploy/nube/despachador-job.yaml` L25 | **corregido** |
+| `python:S8786` (expresión regular con retroceso super-lineal) | `motor/bench/tabla_perf.py` L52, L54 y L55 | abierto |
+| `python:S5332` (uso de HTTP) | `trabajador/trabajador.py` L159 | abierto |
+| "Specify a storage limit for this container" | `deploy/nube/despachador-job.yaml` L25 | abierto |
+
+**Hallazgos corregidos.** Se corrigieron dos reglas, cada una en su commit (cada
+regla aparecía en los dos archivos de Kubernetes y se corrigió en ambos):
 
 | # | regla de Sonar y severidad | archivo y línea | commit de la corrección |
 |---|---|---|---|
-| 1 | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO |
+| 1 | `kubernetes:S6865`, "Bind this resource's automounted service account to RBAC or disable automounting"; severidad Major (impacto Medium en seguridad y mantenibilidad) | `deploy/nube/trabajador.yaml` L33; `deploy/nube/despachador-job.yaml` L24 | `9b4d13f` |
+| 2 | `kubernetes:S6897`, "Specify a storage request for this container"; severidad Major (impacto Medium) | `deploy/nube/trabajador.yaml` L34; `deploy/nube/despachador-job.yaml` L25 | `f71c098` |
 
-Antes y después del código de cada hallazgo:
+Por qué cada corrección es segura:
+
+1. **S6865.** Por defecto Kubernetes monta en cada pod el token de su cuenta de
+   servicio, que da acceso a la API del clúster. El trabajador y el despachador
+   no llaman a esa API (en `despachador/` y `trabajador/` no aparece ninguna
+   referencia a `kubernetes`, `kubectl` ni `serviceaccount`), así que el token
+   solo ampliaba la superficie de ataque. Se desactiva con
+   `automountServiceAccountToken: false` en el pod.
+2. **S6897.** Sin un request de almacenamiento efímero el planificador no sabe
+   cuánto disco local necesita cada pod. Se agregó `ephemeral-storage` a los
+   `requests`. Los valores (512Mi en el trabajador, 256Mi en el despachador) son
+   estimaciones y **no se midieron**; solo reservan, no limitan, para que un
+   valor corto no cause desalojos en medio de una medición.
+
+Antes y después de cada corrección (`git show 9b4d13f` y `git show f71c098`):
 
 ```diff
-TODO: diff del hallazgo 1 (git show <commit> -- <archivo>)
+commit 9b4d13f  Sonar: kubernetes:S6865, desactivar automount del token de servicio
+
+--- a/deploy/nube/despachador-job.yaml
++++ b/deploy/nube/despachador-job.yaml
+@@ -16,6 +16,7 @@ spec:
+         app: despachador
+     spec:
+       restartPolicy: Never
++      automountServiceAccountToken: false
+       securityContext:
+         runAsNonRoot: true
+         runAsUser: 10001
+--- a/deploy/nube/trabajador.yaml
++++ b/deploy/nube/trabajador.yaml
+@@ -18,6 +18,7 @@ spec:
+       labels:
+         app: trabajador
+     spec:
++      automountServiceAccountToken: false
+       securityContext:
+         runAsNonRoot: true
+         runAsUser: 10001
 ```
 
 ```diff
-TODO: diff del hallazgo 2
+commit f71c098  Sonar: kubernetes:S6897, request de almacenamiento efimero
+
+--- a/deploy/nube/despachador-job.yaml
++++ b/deploy/nube/despachador-job.yaml
+@@ -33,6 +33,7 @@ spec:
+             requests:
+               cpu: 250m
+               memory: 128Mi
++              ephemeral-storage: 256Mi
+             limits:
+               cpu: "1"
+               memory: 512Mi
+--- a/deploy/nube/trabajador.yaml
++++ b/deploy/nube/trabajador.yaml
+@@ -52,6 +52,7 @@ spec:
+             requests:
+               cpu: "1"
+               memory: 256Mi
++              ephemeral-storage: 512Mi
+             limits:
+               cpu: "2"
+               memory: 768Mi
 ```
 
-Estado final: TODO (captura del tablero sin esos dos hallazgos abiertos).
+**Estado final (después).** Nuevo análisis tras los dos commits: los hallazgos
+bajan de 9 a 5, y ya no aparece ninguno de `S6865` ni de `S6897`.
+
+![Tablero de SonarQube después de corregir](img/sonar-despues-overview.png)
+
+![Lista de hallazgos después de corregir](img/sonar-despues-issues.png)
+
+El Quality gate sigue en **Failed** con una sola condición: cobertura de 0.0 %
+frente a un mínimo de 80 % sobre 30 líneas nuevas. Los hallazgos nuevos están en
+0, las duplicaciones en 0.0 % y los *security hotspots* en 0. La cobertura no se
+corrigió: el proyecto no genera reportes de cobertura y no se excluyeron
+archivos de la medición para que el gate pasara.
+
+![Quality gate después de corregir](img/sonar-despues-gate.png)
+
+**Hallazgos que quedan abiertos, y por qué no se corrigieron:**
+
+- **`python:S8786` en `tabla_perf.py` (3).** Son expresiones regulares de un
+  script local que lee salidas de `perf` generadas por el propio equipo, sin
+  entrada de terceros. No se corrigió por falta de tiempo y por riesgo bajo; es
+  la corrección más sencilla que queda.
+- **`python:S5332` en `trabajador.py`.** El trabajador atiende por HTTP sin
+  cifrar y el tráfico con el despachador viaja así dentro del clúster, por un
+  Service interno. Es una limitación real de diseño, no un falso positivo;
+  corregirla exigiría certificados y quedó fuera de alcance.
+- **Límite de almacenamiento en `despachador-job.yaml`.** No se agregó porque un
+  límite de almacenamiento efímero demasiado corto hace que Kubernetes desaloje
+  el pod en mitad de una medición, y no se midió el uso de disco.
+
+**Limitaciones del análisis.** SonarQube Community no analizó los 8 archivos de
+C++ del motor; no hay reportes de cobertura; y el escáner asumió Python 3.10 a
+3.15 por no fijarse `sonar.python.version`.
 
 ### Throughput de los cuatro escenarios
 

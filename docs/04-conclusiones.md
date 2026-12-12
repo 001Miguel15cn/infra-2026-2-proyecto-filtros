@@ -131,9 +131,13 @@ Solo se anotan los intentos que quedaron registrados en las mediciones:
   réplicas, no el límite del despachador.
 - **Requests y limits sin respaldo medido**: `cpu: 1` de reserva y `2` de
   límite con `OMP_NUM_THREADS=2`, y los valores de memoria, no salieron de
-  mediciones del repositorio. TODO: adjuntar la medición o decirlo aquí.
-- **SonarQube Community no analiza C++**, así que el código del motor queda sin
-  análisis estático con esa edición.
+  mediciones del repositorio, igual que el `ephemeral-storage` de 512Mi y 256Mi
+  que se agregó por Sonar. No se midieron.
+- **SonarQube Community no analiza C++**: el análisis avisó de 8 archivos de C++
+  sin analizar, así que el motor queda sin análisis estático. Tampoco hay
+  reportes de cobertura, y por eso el Quality gate falla (0.0 % contra 80 %). De
+  9 hallazgos se corrigieron 4 (dos reglas de Kubernetes, en dos commits) y
+  quedaron 5 abiertos.
 - TODO: límites del crédito de Google Cloud (gasto real) y de la cuota de GKE
   que se hayan encontrado.
 
