@@ -45,60 +45,70 @@ del primer `for`.
 - Hilos: 1, 2, 4 y 8, con `OMP_NUM_THREADS`.
 - Speedup = T(1 hilo) / T(p hilos) del mismo filtro; eficiencia = speedup / p.
 - `bash bench/todo.sh` corre todas las mediciones de este archivo (gaussiano,
-  gaussiano por bandas, Sobel, Otsu privado y atómico, cadena completa, forma
+  gaussiano por bandas, Sobel, Otsu privado, atómico y sin relleno, cadena completa, forma
   directa 5x5 y barrido de Otsu) en una sola pasada y deja
   `mediciones/motor.csv`. `python3 bench/informe.py` imprime de ahí las tablas,
   la gráfica de speedup y la estimación de Amdahl. Gaussiano, por bandas y
   cadena reciben el PPM de color; Sobel y Otsu, el PGM en grises.
 
-Máquina: Intel(R) Core(TM) i5-3470 CPU @ 3.20GHz; 1 socket × 4 núcleos
-físicos, 1 hilo por núcleo (4 CPU totales; `nproc`: 4). `free -h` informa 11Gi
-de memoria total (5,9Gi usados, 1,4Gi libres, 143Mi compartidos, 4,2Gi en
-búfer/caché y 5,7Gi disponibles) y 5,1Gi de swap (0B usados). Distribución:
-Debian GNU/Linux 13.8 (trixie); compilador `g++ (Debian 14.2.0-19)` con
-`-O2 -fopenmp`.
+Máquina (todas las tablas de este archivo salen de ella, de una sola corrida de
+`bench/todo.sh`, en una sesión *live* de Debian 13 arrancada desde USB):
 
-Las mediciones de Gaussiano de las tablas siguientes se realizaron en otra PC,
-distinta de la descrita aquí; sus tiempos y speedups no corresponden a esta
-máquina. Las mediciones de Sobel sí corresponden a la máquina descrita arriba.
+- Procesador: 12th Gen Intel(R) Core(TM) i5-12450HX, 1 socket, 8 núcleos
+  físicos con 2 hilos por núcleo según `lscpu` (12 CPU totales). Es un CPU
+  híbrido: 4 núcleos de rendimiento (con 2 hilos cada uno) y 4 núcleos
+  eficientes (con 1 hilo), que es la única forma de llegar a 12 CPU; `perf`
+  lo confirma al separar los eventos en `cpu_core/` y `cpu_atom/`.
+- Memoria: `free -h` informa 15Gi de total (4,0Gi usados, 8,5Gi libres, 1,2Gi
+  compartidos, 4,1Gi en búfer/caché y 11Gi disponibles) y 0B de swap. Al ser
+  una sesión *live*, `/tmp` vive en RAM.
+- Software: Debian GNU/Linux 13 (trixie); `g++ (Debian 14.2.0-19) 14.2.0` con
+  `-std=c++17 -O2 -fopenmp`.
+- `lscpu` marca `CPU(s) scaling MHz: 30%` al momento de consultarlo, así que la
+  frecuencia varía durante la medición (en una captura de `perf` de Otsu con 1
+  hilo se vieron 4.27 GHz en núcleos de rendimiento y 2.48 GHz en eficientes).
 
-**TODO:** el enunciado pide que todas las tablas salgan de la misma máquina.
-Correr `bash bench/todo.sh` en la máquina declarada, reemplazar con
-`python3 bench/informe.py` las tablas del gaussiano (y las de Sobel, para que
-todo venga de la misma corrida) y quitar este aviso.
+Consecuencia para leer las tablas: con 1, 2 y 4 hilos el sistema operativo puede
+ubicar los hilos en núcleos de rendimiento, pero con 8 hilos parte de ellos cae
+en núcleos eficientes o comparte núcleo con otro hilo (SMT). Por eso el techo de
+speedup de esta máquina no es 8, y la forma de las curvas a 8 hilos se lee con
+esa salvedad. El reparto de hilos entre tipos de núcleo no se fijó con
+`taskset` ni `OMP_PLACES`; lo que se sabe de él viene de los contadores de
+`perf` ("ciclos en núcleos eficientes").
 
 ## Resultados
 
 Dos pasadas (antes de optimizar):
 
-| hilos | mediana (ms) | speedup | eficiencia |
-|---|---|---|---|
-| 1 | 461.0 | 1.00 | 1.00 |
-| 2 | 266.5 | 1.73 | 0.86 |
-| 4 | 189.0 | 2.44 | 0.61 |
-| 8 | 190.0 | 2.43 | 0.30 |
+| hilos | mediana (ms) | speedup | eficiencia | Karp-Flatt $e$ |
+|---|---|---|---|---|
+| 1 | 312.28 | 1.00 | 1.00 | - |
+| 2 | 183.51 | 1.70 | 0.85 | 0.175 |
+| 4 | 122.56 | 2.55 | 0.64 | 0.190 |
+| 8 | 124.12 | 2.52 | 0.31 | 0.311 |
 
 Por bandas (después):
 
-| hilos | mediana (ms) | speedup | eficiencia |
-|---|---|---|---|
-| 1 | 318.0 | 1.00 | 1.00 |
-| 2 | 161.5 | 1.97 | 0.98 |
-| 4 | 91.5 | 3.48 | 0.87 |
-| 8 | 82.0 | 3.88 | 0.48 |
+| hilos | mediana (ms) | speedup | eficiencia | Karp-Flatt $e$ |
+|---|---|---|---|---|
+| 1 | 290.95 | 1.00 | 1.00 | - |
+| 2 | 148.59 | 1.96 | 0.98 | 0.021 |
+| 4 | 87.65 | 3.32 | 0.83 | 0.068 |
+| 8 | 78.10 | 3.73 | 0.47 | 0.164 |
 
 Antes y después a igual número de hilos:
 
 | hilos | antes (ms) | después (ms) | mejora |
 |---|---|---|---|
-| 1 | 461.0 | 318.0 | 1.45x |
-| 2 | 266.5 | 161.5 | 1.65x |
-| 4 | 189.0 | 91.5 | 2.07x |
-| 8 | 190.0 | 82.0 | 2.32x |
+| 1 | 312.28 | 290.95 | 1.07x |
+| 2 | 183.51 | 148.59 | 1.24x |
+| 4 | 122.56 | 87.65 | 1.40x |
+| 8 | 124.12 | 78.10 | 1.59x |
 
-La versión de dos pasadas deja de mejorar a partir de 4 hilos (189 ms con 4 y
-190 con 8). La de bandas sigue bajando hasta 8 hilos y con 4 mantiene una
-eficiencia de 0.87.
+La versión de dos pasadas no mejora de 4 a 8 hilos (122.56 y 124.12 ms). La de
+bandas baja de 148.59 ms con 2 hilos a 87.65 con 4 (eficiencia 0.83) y a 78.10
+con 8. La mejora de las bandas crece con los hilos, de 1.07x con uno a 1.59x
+con ocho.
 
 ## Gaussiano separable contra la forma directa 5x5
 
@@ -123,13 +133,17 @@ color, mismo arnés:
 
 | forma | mediana (ms) | multiplicaciones por componente |
 |---|---|---|
-| directa 5x5 | XX | 25 |
-| separable | XX | 10 |
+| directa 5x5 | 1157.70 | 25 |
+| separable | 312.28 | 10 |
 
-**Lectura** (escribir con las cifras): la separable es XXx más rápida con un
-hilo. Esa mejora es algorítmica y no depende de los núcleos: se compara con lo
-que aportan los hilos al gaussiano en la tabla de Resultados (speedup de XX con
-4 hilos) y se concluye cuál de las dos pesa más.
+**Lectura.** La separable es 3.71x más rápida con un hilo (1157.70 contra
+312.28 ms). Esa mejora es algorítmica y no depende de los núcleos. Es mayor que
+lo que aportan los hilos a la versión de dos pasadas (speedup de 2.55 con 4
+hilos y de 2.52 con 8, tabla de Resultados) y parecida a la de bandas con 4
+hilos (3.32) o con 8 (3.73): en este filtro, elegir el algoritmo correcto pesa
+tanto como usar muchos hilos. La razón de multiplicaciones (25 contra 10, es
+decir 2.5x) explica solo una parte de los 3.71x; el resto no se midió por
+separado y no se le atribuye una causa.
 
 ## Optimización de localidad: fusión por bandas
 
@@ -137,8 +151,8 @@ que aportan los hilos al gaussiano en la tabla de Resultados (speedup de XX con
 4096 x 4096 x 3 x 8 bytes, unos 400 MB. Se escribe entera en la primera pasada
 y se vuelve a leer entera en la segunda. El filtro hace pocas cuentas por byte
 que mueve, así que lo limita el ancho de banda de memoria, y ese es un recurso
-que los hilos comparten: con 2 hilos el speedup es 1.73x, con 4 llega a
-2.44x y con 8 ya no mejora.
+que los hilos comparten: con 2 hilos el speedup es 1.70x, con 4 llega a
+2.55x y con 8 queda en 2.52x.
 
 **Cambio.** La imagen se parte en bandas de 32 filas. Cada hilo filtra en
 horizontal las 36 filas que necesita (32 más 2 de borde arriba y 2 abajo) hacia
@@ -147,12 +161,41 @@ un búfer propio, y con eso hace la pasada vertical de su banda. El búfer tiene
 sale de caché. A cambio, las 4 filas de borde de cada banda se filtran dos
 veces (cerca de 12 % más de cuentas horizontales).
 
-**Efecto.** Con un hilo ya baja de 461 a 318 ms, porque se evita el viaje de
-ida y vuelta a memoria principal. El speedup con 8 hilos pasa de 2.43 a 3.88,
-y el tiempo absoluto de 190 a 82 ms (2.32x). A 8 hilos la eficiencia sigue
-siendo baja (0.48); los resultados son compatibles con un límite del ancho de
-banda o del número de núcleos físicos de la PC donde se hizo esa prueba, pero
-no se midieron esos recursos por separado.
+**Efecto.** Con un hilo baja de 312.28 a 290.95 ms (1.07x). Con 4 hilos baja de
+122.56 a 87.65 ms (1.40x) y el speedup pasa de 2.55 a 3.32. Con 8 hilos baja de
+124.12 a 78.10 ms (1.59x) y el speedup de 2.52 a 3.73, aunque la eficiencia
+sigue siendo 0.47: a 8 hilos el límite ya no es solo la memoria (ver la tabla de
+Sobel y el CPU híbrido).
+
+**Evidencia con `perf stat`** (misma máquina, `bench/tabla_perf.py`; las
+columnas son las de la sección de perfilado de Sobel):
+
+| versión | hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | fallos (%) | CPUs utilizadas |
+|---|---|---|---|---|---|---|---|
+| dos pasadas | 1 | 6.922 | 33.938 | 4.903 | 70.785 | 55.20 | 1.00 |
+| dos pasadas | 4 | 7.670 | 34.274 | 4.469 | 82.537 | 61.83 | 2.45 |
+| dos pasadas | 8 | 8.853 | 34.450 | 3.891 | 96.893 | 63.42 | 3.76 |
+| bandas | 1 | 6.359 | 37.132 | 5.839 | 14.652 | 16.41 | 1.00 |
+| bandas | 4 | 6.651 | 37.388 | 5.621 | 26.083 | 28.32 | 3.46 |
+| bandas | 8 | 8.710 | 37.839 | 4.344 | 51.523 | 43.63 | 5.71 |
+
+- Los fallos de caché son la señal directa de lo que corrige el cambio: con un
+  hilo bajan de 70.8 a 14.7 millones (4.8 veces menos) y el porcentaje de
+  fallos de 55.2 % a 16.4 %.
+- Las instrucciones suben de 33.9 a 37.1 mil millones (+9 %), coherente con las
+  filas de borde que se filtran dos veces en cada banda. Aun así los ciclos
+  bajan 8 % (6.922 a 6.359), cerca del 7 % que baja el tiempo con un hilo
+  (312.28 a 290.95 ms).
+- Con 4 hilos las CPUs utilizadas son 2.45 en la versión de dos pasadas y 3.46
+  en la de bandas. En el código, la intermedia de unos 400 MB es un
+  `std::vector<double>` que se pone en cero en un solo hilo antes de la región
+  paralela; eso es compatible con esa ocupación baja y con el $e$ de 0.18 a
+  0.31 de la tabla, pero no se cronometró aparte y queda como hipótesis. Las
+  bandas usan un búfer de 3.5 MB por hilo y no tienen esa inicialización.
+- Con 8 hilos los fallos de la versión por bandas suben a 51.5 millones y el IPC
+  baja de 5.84 a 4.34: la ventaja de caché se reduce cuando 8 hilos compiten.
+  El 31.0 % de los ciclos corre en núcleos eficientes; no se probó que eso
+  limite la eficiencia de 0.47.
 
 **Tamaño de banda.** El valor de 32 filas se escogió probando 4, 8, 16, 32, 64
 y 128 en otra máquina (de 2 CPU): 4 y 8 fueron peores y de 32 en adelante casi
@@ -165,9 +208,8 @@ no cambió. No se repitió el barrido en la máquina descrita arriba, y el valor
 > La metodología de medición es la de la sección anterior (imagen de
 > 4096x4096, 5 repeticiones, se descarta la primera y se toma la mediana de las
 > cuatro restantes). La máquina es la declarada al comienzo del archivo:
-> Intel(R) Core(TM) i5-3470, 4 núcleos físicos y 4 CPU totales (1 hilo por
-> núcleo), 11Gi de memoria total y Debian GNU/Linux 13.8 (trixie), con
-> `g++ (Debian 14.2.0-19)`.
+> Intel(R) Core(TM) i5-12450HX (8 núcleos físicos, 12 CPU, híbrido), 15Gi de
+> memoria y Debian GNU/Linux 13 (trixie), con `g++ (Debian 14.2.0-19)`.
 
 ### Qué calcula
 
@@ -343,16 +385,15 @@ todas las pruebas pasaron
 ### Resultados
 
 Medianas de las cuatro repeticiones útiles del filtro `sobel` (5 repeticiones
-por configuración, se descarta la primera) sobre una imagen de 4096x4096. La
-medición se hizo desde una terminal, sin el IDE ni otras aplicaciones abiertas
-(carga media de 0.79 al iniciar).
+por configuración, se descarta la primera) sobre una imagen de 4096x4096 en
+grises, de la corrida de `bench/todo.sh`.
 
 | hilos | mediana (ms) | speedup | eficiencia | Karp-Flatt $e$ |
 |---|---|---|---|---|
-| 1 | 403.26 | 1.00 | 1.00 | - |
-| 2 | 221.328 | 1.82 | 0.91 | 0.098 |
-| 4 | 128.138 | 3.15 | 0.79 | 0.090 |
-| 8 | 142.87 | 2.82 | 0.35 | 0.262 |
+| 1 | 165.89 | 1.00 | 1.00 | - |
+| 2 | 84.17 | 1.97 | 0.99 | 0.015 |
+| 4 | 44.71 | 3.71 | 0.93 | 0.026 |
+| 8 | 44.22 | 3.75 | 0.47 | 0.162 |
 
 $$
 S(p)=\frac{T(1)}{T(p)}\qquad E(p)=\frac{S(p)}{p}
@@ -360,116 +401,86 @@ $$
 
 **Lectura.**
 
-- Sobel escala bien hasta 4 hilos: con 2 obtiene 1.82x y con 4 alcanza 3.15x
-  de speedup, con una eficiencia de 0.79.
-- Con 8 hilos el tiempo sube de 128.1 a 142.9 ms respecto de 4 hilos, aunque
-  sigue siendo 2.82x más rápido que con un hilo. La eficiencia baja a 0.35.
-  Como la máquina tiene 4 núcleos físicos, 8 hilos los sobresuscriben; los datos
-  muestran que aquí no mejora seguir aumentando los hilos, pero no permiten
-  atribuir esa caída a una causa única.
-- $e(p)$ es 0.098 con 2 hilos y 0.090 con 4, valores cercanos que reflejan una
-  buena escalabilidad hasta los núcleos físicos. A 8 hilos aumenta a 0.262,
-  consistente con el menor rendimiento observado en esa configuración. Con
-  $e\approx 0.09$ con 2 y 4 hilos, la fracción secuencial efectiva es de
-  alrededor del 9 %, que incluye la inicialización a cero de la salida y el
-  *fork-join*; no se midió por separado.
-- No se compara con la del gaussiano: sus
-  cifras de este archivo se midieron en otra PC, y poner lado a lado tiempos de
-  dos máquinas distintas no dice cuál de los dos filtros escala peor.
+- Sobel escala casi linealmente hasta 4 hilos: 1.97x con 2 y 3.71x con 4, con
+  eficiencia de 0.99 y 0.93.
+- De 4 a 8 hilos el tiempo no cambia (44.71 y 44.22 ms): el speedup se queda en
+  3.75x y la eficiencia cae a 0.47. Con 8 núcleos físicos se esperaba que 8 hilos
+  siguieran mejorando, así que la hipótesis de "faltan núcleos" no explica este
+  resultado. Lo que sí se midió (perfilado, abajo) es que con 8 hilos el 41.9 %
+  de los ciclos corre en núcleos eficientes (2.8 % con 4 hilos), los ciclos
+  totales suben 16 % y el IPC baja de 5.22 a 4.37. Eso es compatible con que,
+  con `schedule(static)`, cada hilo recibe la misma cantidad de filas y los
+  hilos que caen en núcleos más lentos terminan después y retrasan al resto. No
+  se probó: habría que repetir con `schedule(dynamic)` o fijando los hilos a
+  núcleos de rendimiento.
+- $e(p)$ es 0.015 con 2 hilos y 0.026 con 4: la fracción que no se reparte es
+  de unos pocos por ciento (inicialización a cero de la salida y *fork-join*,
+  sin medir por separado). A 8 hilos sube a 0.162. Cuando $e$ crece con $p$ no
+  es una fracción secuencial fija sino un costo que aparece con más hilos.
+- Comparado con los otros filtros de esta misma corrida, Sobel es el que mejor
+  escala hasta 4 hilos (3.71x contra 2.55x del gaussiano de dos pasadas, 3.32x
+  del de bandas y 1.90x de Otsu).
 
 ### Perfilado
 
 Herramienta: `perf stat`, sobre el binario `arnes` (no sobre el código fuente:
-el perfilador mide el programa ya compilado mientras corre el filtro). Esta es
-una captura independiente en la misma máquina y con una imagen de 4096x4096,
-hecha desde consola sin otras aplicaciones abiertas:
+el perfilador mide el programa ya compilado mientras corre el filtro). Es la
+misma máquina y la misma imagen, en la corrida de `bench/todo.sh`:
 
 ```bash
-./generar /tmp/medicion.ppm 4096 4096
-./motor gris /tmp/medicion.ppm /tmp/medicion.pgm
 for h in 1 2 4 8; do
   OMP_NUM_THREADS=$h LC_ALL=C perf stat -r 3 -e task-clock,cycles,instructions,cache-references,cache-misses \
-      ./arnes sobel /tmp/medicion.pgm 5 > /dev/null 2> /tmp/perf_sobel_$h.txt
+      ./arnes sobel /tmp/medicion_gris.pgm 5 > /dev/null 2> /tmp/perf_sobel_$h.txt
 done
+python3 bench/tabla_perf.py /tmp/perf_sobel_[0-9].txt
 ```
 
 `perf stat` repite el proceso 3 veces (`-r 3`); cada proceso lee la imagen y
 ejecuta el filtro 5 veces, y los contadores y el tiempo transcurrido son el
 promedio por proceso. El IPC se calcula como instrucciones / ciclos y el
 porcentaje de fallos como cache-misses / cache-references. Los tiempos
-transcurridos incluyen las cinco repeticiones y la lectura de la imagen, y la
-captura es una corrida distinta de la de la tabla de Resultados (en ella el
-`arnes` imprimió medianas de unos 383 ms con 1 hilo y de 103 a 110 ms con 4),
-por eso no son directamente comparables con esas medianas.
+transcurridos incluyen las cinco repeticiones y la lectura de la imagen, por eso
+no son comparables con las medianas de la tabla de Resultados.
 
-| hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | fallos (%) | CPUs utilizadas | tiempo transcurrido (s) |
-|---|---|---|---|---|---|---|---|
-| 1 | 6.931 | 21.249 | 3.066 | 1.332 | 55.30 | 1.00 | 1.9437 |
-| 2 | 6.966 | 21.263 | 3.052 | 1.327 | 55.63 | 1.98 | 0.9864 |
-| 4 | 7.044 | 21.294 | 3.023 | 1.350 | 54.89 | 3.89 | 0.5455 |
-| 8 | 6.949 | 21.254 | 3.059 | 1.348 | 49.57 | 3.66 | 0.6219 |
+En un CPU híbrido `perf` reparte cada evento en `cpu_core/` (núcleos de
+rendimiento) y `cpu_atom/` (eficientes), y cada contador solo corre parte del
+tiempo. `bench/tabla_perf.py` deshace ese escalado, suma los dos tipos y agrega
+la columna "ciclos en núcleos eficientes".
 
-Salida cruda de `/tmp/perf_sobel_1.txt`:
+| hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | fallos (%) | ciclos en núcleos eficientes (%) | CPUs utilizadas | tiempo transcurrido (s) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 4.078 | 21.247 | 5.210 | 2.172 | 46.69 | 0.3 | 1.00 | 0.9316 |
+| 2 | 4.085 | 21.372 | 5.231 | 2.073 | 44.76 | 1.1 | 1.94 | 0.4829 |
+| 4 | 4.095 | 21.376 | 5.220 | 2.190 | 44.60 | 2.8 | 3.66 | 0.2691 |
+| 8 | 4.769 | 20.856 | 4.373 | 2.984 | 51.96 | 41.9 | 5.92 | 0.2449 |
 
-```text
-sobel con 1 hilo: mediana 383.547 ms sobre 4 corridas
-sobel con 1 hilo: mediana 383.92 ms sobre 4 corridas
-sobel con 1 hilo: mediana 383.187 ms sobre 4 corridas
+Con 1, 2 y 4 hilos las instrucciones totales (21.2 a 21.4 mil millones), los
+ciclos (4.08 a 4.10 mil millones) y el IPC (5.21 a 5.23) casi no cambian: la
+paralelización no agrega trabajo, y el filtro pasa su tiempo calculando. Los
+fallos de caché son pocos (unos 0.1 por cada mil instrucciones) y no crecen con
+los hilos hasta 4.
 
- Performance counter stats for './arnes sobel /tmp/medicion.pgm 5' (3 runs):
-
-           1942.32 msec task-clock                       #    0.999 CPUs utilized               ( +-  0.15% )
-        6930535755      cycles                           #    3.568 GHz                         ( +-  0.04% )
-       21249215877      instructions                     #    3.07  insn per cycle              ( +-  0.00% )
-           2408208      cache-references                 #    1.240 M/sec                       ( +-  0.64% )
-           1331646      cache-misses                     #   55.30% of all cache refs           ( +-  0.49% )
-
-           1.94371 +- 0.00296 seconds time elapsed  ( +-  0.15% )
-```
-
-Salida cruda de `/tmp/perf_sobel_4.txt`:
-
-```text
-sobel con 4 hilos: mediana 103.274 ms sobre 4 corridas
-sobel con 4 hilos: mediana 105.729 ms sobre 4 corridas
-sobel con 4 hilos: mediana 109.699 ms sobre 4 corridas
-
- Performance counter stats for './arnes sobel /tmp/medicion.pgm 5' (3 runs):
-
-           2121.41 msec task-clock                       #    3.889 CPUs utilized               ( +-  1.39% )
-        7043511136      cycles                           #    3.320 GHz                         ( +-  0.07% )
-       21293553576      instructions                     #    3.02  insn per cycle              ( +-  0.00% )
-           2460151      cache-references                 #    1.160 M/sec                       ( +-  0.38% )
-           1350387      cache-misses                     #   54.89% of all cache refs           ( +-  0.79% )
-
-           0.54555 +- 0.00658 seconds time elapsed  ( +-  1.21% )
-```
-
-Con 1, 2, 4 y 8 hilos las instrucciones totales (21.249–21.294 mil millones) y
-los ciclos totales (6.931–7.044 mil millones) casi no cambian, y el IPC se
-mantiene entre 3.02 y 3.07: la paralelización no agrega trabajo. Los fallos de
-caché también son estables (1.33–1.35 millones, unos 0.06 por cada mil
-instrucciones), de modo que estos contadores no muestran presión creciente
-sobre la memoria; el filtro pasa su tiempo calculando.
-
-Hasta 4 hilos las CPUs activas siguen al número de hilos (1.00, 1.98 y 3.89) y
-el tiempo transcurrido baja casi en proporción (de 1.9437 s a 0.5455 s, 3.56x).
-Con 8 hilos el tiempo sube a 0.6219 s y las CPUs activas bajan a 3.66: el
-tiempo adicional no es trabajo adicional, sino menor ocupación de los núcleos,
-compatible con la sobresuscripción de 4 núcleos físicos, aunque los contadores
-por sí solos no prueban esa causa. El speedup de 3.56x con 4 hilos difiere del
-3.15x de la tabla de Resultados porque el tiempo de `perf` incluye cinco
-repeticiones y la lectura de la imagen, y procede de otra corrida; la tendencia
-es la misma.
+Con 8 hilos cambia el perfil: las instrucciones siguen iguales (20.9 mil
+millones), pero los ciclos suben 16 % (4.095 a 4.769), el IPC baja a 4.37, los
+fallos de caché pasan de 2.2 a 3.0 millones y el 41.9 % de los ciclos corre en
+núcleos eficientes. Las CPUs utilizadas son 5.92 de 8 posibles. El mismo
+trabajo cuesta más ciclos y ocupa menos los núcleos, algo compatible con hilos
+repartidos en núcleos de distinto rendimiento y con la carga repartida por
+igual; el contador no prueba la causa. En el tiempo transcurrido de `perf`
+(0.2691 s con 4 hilos y 0.2449 s con 8, 3.46x y 3.80x contra 1 hilo) la
+diferencia entre 4 y 8 hilos es de 9 %, mientras que en la mediana del arnés es
+casi nula; la tendencia, poca ganancia de 4 a 8, es la misma.
 
 ### Optimización de localidad
 
-No se aplicó una optimización de localidad a Sobel. Con 4 hilos los 4 núcleos
-están ocupados (3.89 CPUs activas), el IPC es cercano a 3.0 y los fallos de
-caché no crecen con los hilos, de modo que el perfilado no muestra un límite de
-memoria que una optimización de localidad pueda corregir; además, calcular
-$g_x$ y $g_y$ en un solo recorrido ya forma parte de la implementación base.
-La optimización del equipo se aplicó al gaussiano (ver su sección).
+No se aplicó una optimización de localidad a Sobel. Con 1, 2 y 4 hilos el IPC es
+cercano a 5.2 y los fallos de caché no crecen, de modo que el perfilado no
+muestra un límite de memoria que una optimización de localidad pueda corregir;
+el aumento de fallos con 8 hilos (de 2.2 a 3.0 millones) viene junto con la
+caída del IPC y la ocupación de núcleos eficientes, y esos contadores no
+separan una causa de la otra. Además, calcular $g_x$ y $g_y$ en un solo
+recorrido ya forma parte de la implementación base. La optimización del equipo
+se aplicó al gaussiano (ver su sección).
 
 
 ## Histograma, ecualización y umbral de Otsu
@@ -600,52 +611,75 @@ más abajo.
 
 Medianas de las cuatro repeticiones útiles, imagen de 4096x4096 en grises.
 Las tablas de esta sección salen de `python3 bench/informe.py` sobre
-`mediciones/motor.csv`.
+`mediciones/motor.csv`, en la misma corrida que las del gaussiano y Sobel.
 
-| hilos | mediana (ms) | speedup | eficiencia |
-|---|---|---|---|
-| 1 | XX | 1.00 | 1.00 |
-| 2 | XX | XX | XX |
-| 4 | XX | XX | XX |
-| 8 | XX | XX | XX |
+| hilos | mediana (ms) | speedup | eficiencia | Karp-Flatt $e$ |
+|---|---|---|---|---|
+| 1 | 11.36 | 1.00 | 1.00 | - |
+| 2 | 6.17 | 1.84 | 0.92 | 0.086 |
+| 4 | 5.99 | 1.90 | 0.47 | 0.370 |
+| 8 | 8.00 | 1.42 | 0.18 | 0.662 |
 
 **Histograma privado contra histograma compartido con `atomic`**, a igual
 número de hilos:
 
 | hilos | privado (ms) | atómico (ms) | el privado es más rápido |
 |---|---|---|---|
-| 1 | XX | XX | XXx |
-| 2 | XX | XX | XXx |
-| 4 | XX | XX | XXx |
-| 8 | XX | XX | XXx |
+| 1 | 11.36 | 76.04 | 6.70x |
+| 2 | 6.17 | 48.24 | 7.82x |
+| 4 | 5.99 | 49.38 | 8.24x |
+| 8 | 8.00 | 53.74 | 6.72x |
 
 **Cadena completa** `gris,gaussiano,sobel,otsu`:
 
-| hilos | mediana (ms) | speedup | eficiencia |
-|---|---|---|---|
-| 1 | XX | 1.00 | 1.00 |
-| 2 | XX | XX | XX |
-| 4 | XX | XX | XX |
-| 8 | XX | XX | XX |
+| hilos | mediana (ms) | speedup | eficiencia | Karp-Flatt $e$ |
+|---|---|---|---|---|
+| 1 | 328.37 | 1.00 | 1.00 | - |
+| 2 | 175.85 | 1.87 | 0.93 | 0.071 |
+| 4 | 106.52 | 3.08 | 0.77 | 0.099 |
+| 8 | 108.32 | 3.03 | 0.38 | 0.234 |
 
 ### Gráfica de speedup
 
-TODO: pegar aquí el bloque `mermaid` que imprime `python3 bench/informe.py`
-(speedup de gaussiano, Sobel, Otsu y la cadena contra 1, 2, 4 y 8 hilos, más la
-recta ideal).
+```mermaid
+xychart-beta
+    title "Speedup contra número de hilos"
+    x-axis "hilos" ["1", "2", "4", "8"]
+    y-axis "speedup" 0 --> 8
+    line [1.00, 1.70, 2.55, 2.52]  %% gaussiano
+    line [1.00, 1.97, 3.71, 3.75]  %% sobel
+    line [1.00, 1.84, 1.90, 1.42]  %% otsu
+    line [1.00, 1.87, 3.08, 3.03]  %% cadena
+    line [1, 2, 4, 8]  %% ideal
+```
 
-**Lectura** (escribir al tener las cifras finales, apoyada solo en ellas):
+Orden de las líneas: gaussiano, sobel, otsu, cadena, ideal.
 
-- Con **un solo hilo** la versión atómica ya es XX veces más lenta: ahí no hay
-  competencia entre hilos, así que esa diferencia es el costo de cada
-  instrucción atómica sobre $16\,777\,216$ incrementos.
-- Al subir los hilos, el privado XX y el atómico XX. Esa divergencia es la
-  contención sobre los mismos 256 contadores.
-- Al comparar speedups, el del atómico puede parecer mejor porque su base de un
-  hilo es mucho peor. Por eso la comparación se hace sobre tiempos absolutos.
-- Otsu hace muy pocas cuentas por byte leído, así que es de esperar que lo
-  limite el ancho de banda de memoria compartido. Esto debe confirmarse con el
-  perfilado de abajo, no suponerse.
+**Lectura.**
+
+- Con **un solo hilo** la versión atómica ya es 6.70 veces más lenta (76.04
+  contra 11.36 ms): ahí no hay competencia entre hilos, así que esa diferencia
+  es el costo de cada instrucción atómica sobre $16\,777\,216$ incrementos.
+- Al subir los hilos el privado mejora de 11.36 a 5.99 ms con 4 hilos y
+  empeora a 8.00 ms con 8. El atómico baja de 76.04 a 48.24 ms con 2 hilos y
+  queda entre 49.38 y 53.74 ms con 4 y 8. La brecha entre los dos sube de 6.70x
+  a 8.24x con 4 hilos y baja a 6.72x con 8, porque el privado también empeora
+  ahí; la divergencia hasta 4 hilos es la contención sobre los mismos 256
+  contadores.
+- La comparación de speedups no favorece al atómico aunque su base de un hilo
+  sea mala: su speedup es 1.58 con 2 hilos, 1.54 con 4 y 1.41 con 8, peor que el
+  del privado hasta 4 hilos (1.84 y 1.90) y similar con 8 (1.42). Aun así la
+  comparación se hace sobre tiempos absolutos.
+- Otsu es el filtro que peor escala en esta máquina: con 8 hilos su eficiencia
+  es 0.18, contra 0.31 del gaussiano de dos pasadas, 0.38 de la cadena, 0.47 del
+  gaussiano por bandas y 0.47 de Sobel. Con 6 ms de duración total, cualquier
+  costo fijo (inicialización de la salida, creación del equipo de hilos) pesa
+  mucho más que en los filtros de 40 a 300 ms.
+- La cadena completa tarda 328.37 ms con un hilo, menos que la suma de las
+  tablas individuales (312 + 166 + 11 ms), porque en la cadena el gaussiano se
+  aplica sobre la imagen ya convertida a grises (un canal) y no sobre la de
+  color. Su speedup con 4 hilos (3.08) queda entre el del gaussiano (2.55) y el
+  de Sobel (3.71).
 
 ### Fracción secuencial (Ley de Amdahl)
 
@@ -661,24 +695,31 @@ f=\frac{1/S(p)-1/p}{1-1/p}
 $$
 
 Cronometrando solo el barrido (`barrido_otsu` del arnés, promedio de 20 000
-llamadas sobre el histograma de la imagen de medición) se obtuvo XX µs, que son el XX % del tiempo total con 1 hilo (XX ms). Con los
-speedups medidos, $f$ vale XX con 2 hilos, XX con 4 y XX con 8.
+llamadas sobre el histograma de la imagen de medición) se obtuvo 0.55 µs, que
+son el 0.00486 % del tiempo total con 1 hilo (11.36 ms). Con los speedups
+medidos, $f$ vale 0.086 con 2 hilos, 0.370 con 4 y 0.662 con 8.
 
-(Si $f$ resulta mucho mayor que el porcentaje del barrido, la diferencia no es
-código secuencial: es el límite de ancho de banda y la inicialización de la
-salida. Decirlo así.)
+El barrido de umbrales no explica esas fracciones: es cinco órdenes de magnitud
+menor. Además $f$ no es constante, crece con los hilos (0.086, 0.370, 0.662),
+y una fracción secuencial fija daría el mismo valor para todo $p$. Lo que crece
+con los hilos es un costo que se suma a la parte repartida: coordinación del
+equipo de hilos, ancho de banda o los núcleos eficientes (con 4 y 8 hilos el
+43.0 % y el 54.1 % de los ciclos corre en ellos, según el perfilado). La
+inicialización de la salida sí es secuencial, pero no se cronometró aparte, así
+que no se puede decir cuánto de $f$ le corresponde.
 
 ### Perfilado
 
-Herramienta: `perf stat` sobre `arnes`, con los mismos eventos que en Sobel:
-
-`bash bench/todo.sh` corre esto mismo si `perf` está instalado y deja
-`/tmp/perf_otsu_<hilos>.txt` y `/tmp/perf_otsu_atomico_<hilos>.txt`;
-`python3 bench/tabla_perf.py /tmp/perf_otsu_[0-9].txt` arma la tabla (y lo mismo con `perf_otsu_atomico_`). A mano:
+Herramienta: `perf stat` sobre `arnes`, con los mismos eventos y el mismo
+formato que en Sobel. `bash bench/todo.sh` corre esto mismo si `perf` está
+instalado y deja `/tmp/perf_otsu_<hilos>.txt`,
+`/tmp/perf_otsu_atomico_<hilos>.txt` y `/tmp/perf_otsu_sin_relleno_<hilos>.txt`;
+`python3 bench/tabla_perf.py /tmp/perf_otsu_[0-9].txt` arma la tabla (y lo mismo
+con `perf_otsu_atomico_` y `perf_otsu_sin_relleno_`). A mano:
 
 ```bash
 ./motor gris /tmp/medicion.ppm /tmp/medicion_gris.pgm
-for f in otsu otsu_atomico; do
+for f in otsu otsu_atomico otsu_sin_relleno; do
   for h in 1 2 4 8; do
     OMP_NUM_THREADS=$h LC_ALL=C perf stat -r 3 \
       -e task-clock,cycles,instructions,cache-references,cache-misses \
@@ -687,28 +728,104 @@ for f in otsu otsu_atomico; do
 done
 ```
 
-| versión | hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | CPUs utilizadas |
-|---|---|---|---|---|---|---|
-| otsu | 1 | XX | XX | XX | XX | XX |
-| otsu | 4 | XX | XX | XX | XX | XX |
-| otsu_atomico | 1 | XX | XX | XX | XX | XX |
-| otsu_atomico | 4 | XX | XX | XX | XX | XX |
+Histograma privado (`otsu`):
 
-**Conclusión** (escribirla con la salida real): qué número explica la
-diferencia entre el privado y el atómico (ciclos, IPC y CPUs utilizadas son los
-candidatos), y si los fallos de caché cambian con los hilos.
+| hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | fallos (%) | ciclos en núcleos eficientes (%) | CPUs utilizadas | tiempo transcurrido (s) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.287 | 1.280 | 4.454 | 2.759 | 47.54 | 0.9 | 0.99 | 0.0691 |
+| 2 | 0.295 | 1.298 | 4.398 | 2.866 | 47.56 | 4.9 | 1.58 | 0.0467 |
+| 4 | 0.308 | 1.217 | 3.954 | 3.735 | 52.42 | 43.0 | 2.13 | 0.0408 |
+| 8 | 0.333 | 1.262 | 3.783 | 4.047 | 52.62 | 54.1 | 3.93 | 0.0438 |
+
+Histograma compartido con `atomic` (`otsu_atomico`):
+
+| hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | fallos (%) | ciclos en núcleos eficientes (%) | CPUs utilizadas | tiempo transcurrido (s) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1.816 | 1.478 | 0.814 | 2.548 | 45.71 | 0.6 | 1.00 | 0.4173 |
+| 2 | 2.208 | 1.447 | 0.655 | 2.797 | 28.75 | 0.5 | 1.93 | 0.2639 |
+| 4 | 3.814 | 1.445 | 0.379 | 3.274 | 14.26 | 4.1 | 3.42 | 0.2692 |
+| 8 | 6.939 | 1.446 | 0.208 | 4.450 | 10.49 | 40.0 | 6.56 | 0.2969 |
+
+**Conclusión.**
+
+- **Mismo trabajo, distinto costo.** Las instrucciones son casi iguales (1.28
+  contra 1.48 mil millones con un hilo, 1.26 contra 1.45 con ocho), pero los
+  ciclos con un hilo son 1.816 contra 0.287 mil millones y el IPC 0.814 contra
+  4.454. El número que explica la diferencia es el IPC: cada incremento atómico
+  detiene al procesador.
+- **El atómico empeora con los hilos.** Sus ciclos suben de 1.816 a 6.939 mil
+  millones de 1 a 8 hilos con las instrucciones casi constantes (1.478 a 1.446),
+  y el IPC cae de 0.81 a 0.21: los hilos esperan por las mismas líneas de caché.
+  Las CPUs utilizadas son altas (6.56 con 8 hilos), es decir, esa espera cuenta
+  como tiempo ocupado y no como inactividad.
+- **El privado casi no cambia en ciclos** (0.287 a 0.333 mil millones, +16 %),
+  pero el IPC baja de 4.45 a 3.78 y las CPUs utilizadas solo llegan a 3.93 con 8
+  hilos (2.13 con 4): en un proceso de unos 57 ms de medición más la lectura de
+  la imagen, buena parte del tiempo es secuencial o de arranque.
+- **Con 4 y 8 hilos el 43.0 % y el 54.1 % de los ciclos del privado corre en
+  núcleos eficientes.** Es compatible con que el privado no mejore de 4 a 8
+  hilos (y empeore en tiempo), pero no lo prueba.
+- Los fallos de caché del privado suben de 2.76 a 3.74 millones al pasar de 1 a
+  4 hilos, y el porcentaje de fallos se mantiene entre 47 % y 53 %. No se ve un
+  aumento que explique por sí solo que el privado no escale: se reportan como
+  dato, sin atribuirles la causa.
 
 ### Optimización de localidad
 
-Elegir una de las dos opciones **según lo que muestre la tabla de eficiencia de
-todos los filtros en la corrida final**, y borrar la otra:
+Con la tabla de eficiencia de todos los filtros de la corrida final, el que peor
+escala a 8 hilos es Otsu (0.18; gaussiano de dos pasadas 0.31, cadena 0.38,
+bandas 0.47, Sobel 0.47), así que se aplica la **opción A**: los histogramas
+privados con relleno a 64 bytes (`alignas(64)` en `Contadores`) son la
+optimización de localidad, porque separan los contadores de cada hilo para que
+no compartan línea de caché.
 
-**Opción A (si Otsu es el que peor escala).** Los histogramas privados con
-relleno a 64 bytes son la optimización de localidad: separan los contadores de
-cada hilo para que no compartan línea de caché. Se mide contra una versión sin
-`alignas(64)` y XX ms contra XX ms. (Solo escribir esto si se corrió esa
-versión; si no, usar la opción B.)
+Para medir el antes y el después existe `otsu_sin_relleno`, que hace lo mismo que
+`otsu_paralelo` pero con los histogramas de los hilos uno tras otro en un solo
+arreglo, sin alinear. Cada histograma mide 2048 bytes, múltiplo de 64, así que
+solo comparte línea de caché con el siguiente en el borde, y solo si el arreglo
+no arranca en una frontera de 64 bytes. Por eso lo esperable es una diferencia
+pequeña.
 
-**Opción B (si otro filtro escala peor).** No se aplicó una optimización de
-localidad a Otsu; la del equipo se aplicó a XX. Los histogramas privados ya van
-separados por relleno, y el perfilado muestra XX.
+| hilos | sin relleno (ms) | con relleno (ms) | mejora |
+|---|---|---|---|
+| 1 | 12.29 | 11.36 | 1.08x |
+| 2 | 6.79 | 6.17 | 1.10x |
+| 4 | 5.88 | 5.99 | 0.98x |
+| 8 | 6.36 | 8.00 | 0.79x |
+
+Perfilado de la versión sin relleno (`otsu_sin_relleno`):
+
+| hilos | ciclos (mil millones) | instrucciones (mil millones) | IPC | fallos de caché (millones) | fallos (%) | ciclos en núcleos eficientes (%) | CPUs utilizadas | tiempo transcurrido (s) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.314 | 1.390 | 4.432 | 2.765 | 47.71 | 0.0 | 0.99 | 0.0727 |
+| 2 | 0.320 | 1.389 | 4.348 | 2.896 | 47.95 | 6.4 | 1.59 | 0.0484 |
+| 4 | 0.333 | 1.357 | 4.079 | 3.908 | 54.21 | 30.6 | 2.20 | 0.0402 |
+| 8 | 0.383 | 1.350 | 3.523 | 4.136 | 52.87 | 48.5 | 3.97 | 0.0457 |
+
+**Lectura.** El relleno no produce una mejora medible en Otsu:
+
+- Con **un hilo** no puede haber *false sharing*, y aun así la versión sin
+  relleno es 8 % más lenta (12.29 contra 11.36 ms). El perfilado muestra por qué:
+  tiene 8.6 % más instrucciones (1.390 contra 1.280 mil millones) y los mismos
+  fallos de caché (2.765 contra 2.759 millones). La diferencia viene del código
+  generado y no de la caché, y marca un piso de ruido de 8 a 10 %.
+- Con **4 hilos** la diferencia es nula (0.98x) y con **8 hilos** la versión
+  sin relleno es más rápida (6.36 contra 8.00 ms), al revés de lo que predice la
+  hipótesis. En `perf`, con 8 hilos la versión sin relleno gasta más ciclos
+  (0.383 contra 0.333 mil millones), así que la tabla de tiempos y la de
+  contadores no coinciden. Eso, junto con la variación entre corridas descrita
+  en los límites (Otsu con 8 hilos dio 6.85 ms en una corrida anterior y 8.00 ms
+  en esta), indica que a 8 hilos las diferencias de tiempo están dentro del
+  ruido.
+- Los fallos de caché con 4 y 8 hilos son casi iguales en las dos versiones
+  (3.908 contra 3.735 y 4.136 contra 4.047 millones, de 2 % a 5 % de
+  diferencia): no hay una señal de líneas de caché compartidas.
+
+La conclusión es que, con histogramas de 2048 bytes, el relleno de 64 bytes no
+mejora Otsu de forma distinguible del ruido en esta máquina. Se conserva en el
+código porque es correcto, barato (2 KB por hilo) y elimina el riesgo por
+construcción, no porque se haya medido una ganancia.
+
+**Optimización de localidad del gaussiano.** La que sí produjo mejora medida es
+la del gaussiano (bandas, sección anterior): 1.40x con 4 hilos y 1.59x con 8, y
+4.8 veces menos fallos de caché con 1 hilo (70.8 a 14.7 millones).
