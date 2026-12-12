@@ -43,6 +43,11 @@ Imagen otsu_paralelo(const Imagen& e);
 // la comparación contra el de histogramas privados.
 Imagen otsu_atomico(const Imagen& e);
 
+// Misma reducción que otsu_paralelo, pero con los histogramas privados seguidos
+// en un solo arreglo, sin alignas(64). Existe solo para medir el efecto del
+// relleno (optimización de localidad de Otsu).
+Imagen otsu_sin_relleno(const Imagen& e);
+
 // Solo el barrido de los 255 umbrales, sobre un histograma ya calculado. Se
 // expone para cronometrarlo aparte y estimar con Amdahl su fracción del total.
 int barrido_otsu(const std::uint64_t* histograma, std::uint64_t total);

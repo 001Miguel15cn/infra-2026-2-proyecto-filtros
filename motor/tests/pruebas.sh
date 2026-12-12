@@ -171,6 +171,13 @@ for hilos in 1 8; do
         ./comparar "$trabajo/lote-par$hilos" "$trabajo/lote-sec"
 done
 
+echo "Otsu sin relleno (línea base de la optimización de localidad):"
+for hilos in 1 8; do
+    OMP_NUM_THREADS=$hilos ./motor otsu_sin_relleno "$trabajo/s_grande.pgm" "$trabajo/otsu-sr$hilos"
+    revisar "otsu_sin_relleno idéntico a la secuencial con $hilos hilos" \
+        ./comparar "$trabajo/otsu-sr$hilos" "$trabajo/otsu-sec"
+done
+
 echo "Tamaños pequeños y bordes, otsu:"
 for tam in "1 1" "2 3" "5 1" "1 7" "16 16" "17 33"; do
     ./generar "$trabajo/t.ppm" $tam > /dev/null

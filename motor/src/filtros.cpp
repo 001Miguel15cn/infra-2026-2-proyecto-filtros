@@ -372,6 +372,31 @@ Imagen otsu_paralelo(const Imagen& e) {
     return binarizar_paralelo(e, t);
 }
 
+// Línea base de la optimización de localidad: lo mismo que otsu_paralelo, pero
+// los histogramas de los hilos van uno tras otro en un solo arreglo, sin alinear
+// a la línea de caché. Si el arreglo no empieza en una frontera de 64 bytes, el
+// final de un histograma y el comienzo del siguiente caen en la misma línea.
+Imagen otsu_sin_relleno(const Imagen& e) {
+    exigir_un_canal(e, "otsu");
+    const int hilos = omp_get_max_threads();
+    std::vector<std::uint64_t> todos(static_cast<std::size_t>(hilos) * NIVELES);  // en cero
+    #pragma omp parallel num_threads(hilos)
+    {
+        std::uint64_t* mio = todos.data() + static_cast<std::size_t>(omp_get_thread_num()) * NIVELES;
+        #pragma omp for schedule(static)
+        for (int y = 0; y < e.alto; ++y) {
+            const unsigned char* fila = e.datos.data() + static_cast<std::size_t>(y) * e.ancho;
+            for (int x = 0; x < e.ancho; ++x) ++mio[fila[x]];
+        }
+    }
+    std::uint64_t h[NIVELES] = {};
+    for (int k = 0; k < hilos; ++k) {
+        for (int v = 0; v < NIVELES; ++v) h[v] += todos[static_cast<std::size_t>(k) * NIVELES + v];
+    }
+    const int t = umbral_otsu(h, e.datos.size());
+    return binarizar_paralelo(e, t);
+}
+
 // Versión ingenua, solo para la comparación que pide el enunciado: un único
 // histograma compartido protegido con atomic. Da la misma salida, pero los
 // hilos compiten por los mismos 256 contadores.

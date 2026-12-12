@@ -25,7 +25,7 @@ for f in gaussiano gaussiano_bandas cadena; do
     done
 done
 # Filtros que reciben la imagen en grises
-for f in sobel otsu otsu_atomico; do
+for f in sobel otsu otsu_atomico otsu_sin_relleno; do
     for h in 1 2 4 8; do
         OMP_NUM_THREADS=$h ./arnes "$f" "$pgm" "$reps" 2>/dev/null >> "$salida"
     done
@@ -37,14 +37,15 @@ OMP_NUM_THREADS=1 ./arnes barrido_otsu "$pgm" "$reps" 2>/dev/null >> "$salida"
 echo "escrito $salida con $(( $(wc -l < "$salida") - 1 )) filas"
 
 if command -v perf >/dev/null; then
-    for f in otsu otsu_atomico; do
+    for f in otsu otsu_atomico otsu_sin_relleno sobel gaussiano gaussiano_bandas; do
+        entrada="$pgm"; case $f in gaussiano*) entrada="$ppm";; esac
         for h in 1 2 4 8; do
             OMP_NUM_THREADS=$h LC_ALL=C perf stat -r 3 \
                 -e task-clock,cycles,instructions,cache-references,cache-misses \
-                ./arnes "$f" "$pgm" 5 > /dev/null 2> "/tmp/perf_${f}_$h.txt"
+                ./arnes "$f" "$entrada" 5 > /dev/null 2> "/tmp/perf_${f}_$h.txt"
         done
     done
-    echo "perf listo: /tmp/perf_otsu_*.txt y /tmp/perf_otsu_atomico_*.txt"
+    echo "perf listo: /tmp/perf_<filtro>_<hilos>.txt"
 else
     echo "no hay perf; instalarlo (linux-perf o linux-tools) para el perfilado"
 fi

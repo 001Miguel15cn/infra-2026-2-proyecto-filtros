@@ -81,6 +81,15 @@ if hay("otsu") and hay("otsu_atomico"):
         print(f"| {p} | {a:.2f} | {v:.2f} | {v / a:.2f}x |")
     print()
 
+if hay("otsu") and hay("otsu_sin_relleno"):
+    print("## Otsu: histogramas privados con relleno (alignas 64) contra sin relleno\n")
+    print("| hilos | sin relleno (ms) | con relleno (ms) | mejora |")
+    print("|---|---|---|---|")
+    for p in HILOS:
+        a, d = T[("otsu_sin_relleno", p)], T[("otsu", p)]
+        print(f"| {p} | {a:.2f} | {d:.2f} | {a / d:.2f}x |")
+    print()
+
 if ("barrido_otsu", 1) in T and ("otsu", 1) in T:
     b = T[("barrido_otsu", 1)]
     t1 = T[("otsu", 1)]
