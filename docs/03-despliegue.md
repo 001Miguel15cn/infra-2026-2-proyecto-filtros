@@ -440,11 +440,54 @@ que la ejecución local: el hardware y el entorno son distintos.
 
 ### Gasto del crédito de Google Cloud
 
-TODO: pegar el registro de gasto o la pantalla de facturación del crédito,
-con periodo, monto/moneda y servicios asociados. No inferir el gasto a partir
-de la configuración del clúster.
+Para el despliegue se utilizó una cuenta de facturación de Google Cloud que cuenta con un crédito promocional asociado a la actividad académica **Parallel and distributed infrastructures G51**.
 
-### Apagado del clúster
+**Información del crédito promocional:**
 
-TODO: pegar evidencia fechada de que el clúster y los recursos facturables se
-apagaron o eliminaron, además de la comprobación final de recursos activos.
+| Concepto | Valor |
+|---|---|
+| Crédito asignado | USD $50.00 |
+| Crédito disponible | USD $50.00 |
+| Porcentaje disponible | 100 % |
+| Modalidad | De un solo uso |
+| Fecha de inicio | 10 de diciembre de 2026 |
+| Fecha de vencimiento | 21 de octubre de 2027 |
+| Servicios aplicables | Cualquier servicio de la cuenta de facturación |
+
+**Registro de facturación consultado:**
+
+En Google Cloud Billing → Informes se consultó el periodo comprendido entre el **12 y el 13 de diciembre de 2026**, utilizando la agrupación por servicio.
+
+El informe presentó los siguientes resultados:
+
+- **Periodo consultado:** 12 al 13 de diciembre de 2026.
+- **Costo registrado:** USD $0.00.
+- **Ahorros registrados:** USD $0.00.
+- **Agrupación:** por servicio.
+
+Durante esta consulta no se reflejaron costos asociados a los servicios en el informe.
+
+**Conclusión:** En la consulta realizada, el crédito promocional de USD $50.00 aparecía disponible en su totalidad (100 %), mientras que el informe de facturación del periodo indicado mostraba un costo de USD $0.00. Estos resultados corresponden únicamente al periodo consultado y no permiten establecer el costo acumulado de todo el despliegue.
+
+
+### Evidencias de facturación de Google Cloud
+
+**Crédito promocional disponible:**
+
+![Créditos de Google Cloud](img/creditos.png)
+
+**Informe de costos:**
+
+![Informe de costos de Google Cloud](img/informe-costos.png)
+docs\img\informe-costos.png
+**Resumen de costos:**
+
+![Resumen de costos de Google Cloud](img/resumen.costos.png)
+
+### Estado del clúster
+
+**Evidencia del estado del clúster de Kubernetes:**
+
+![Estado del clúster](img/estado-cluster.png)
+
+
