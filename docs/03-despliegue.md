@@ -213,6 +213,8 @@ las tres réplicas del trabajador quedaron `Ready` y el Job `despachador`
 terminó con `Complete` (1/1; duración Kubernetes: 24 s). La fila emitida por
 el despachador fue `gke,3,8,64,2.22`; los 2.22 s son el tiempo medido del
 servicio, no la duración total del Job ni del aprovisionamiento del clúster.
+En una ejecución posterior con un trabajador, el Job también completó y
+produjo `gke,1,8,64,4.30`.
 
 El primer rollout no pudo programar los pods: el autoescalador informó que la
 política `constraints/compute.vmExternalIpAccess` bloqueaba IP externas para
@@ -409,14 +411,14 @@ hilos OpenMP cada uno pueden competir por los mismos núcleos.
 | local | 1 | 8 | 64 | 3.08 | 20.78 |
 | local | 4 | 8 | 64 | 2.32 | 27.59 |
 | GKE | 3 | 8 | 64 | 2.22 | 28.83 |
-| GKE | 1 | 8 | 64 | TODO | TODO |
+| GKE | 1 | 8 | 64 | 4.30 | 14.88 |
 
 El throughput se calcula como
 $$\text{imágenes/s}=\frac{\text{imágenes}}{\text{segundos}}.$$
 
-La fila de GKE es una sola ejecución, no una mediana; falta repetirla y medir
-la configuración de un trabajador. No se concluye que GKE sea más rápido que
-la ejecución local: el hardware y el entorno son distintos.
+Cada fila de GKE representa una sola ejecución, no una mediana; faltan
+repeticiones en ambas configuraciones. No se concluye que GKE sea más rápido
+que la ejecución local: el hardware y el entorno son distintos.
 
 ### Gasto del crédito de Google Cloud
 

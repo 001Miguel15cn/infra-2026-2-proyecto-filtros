@@ -1,6 +1,6 @@
 # 04 · Conclusiones
 
-Este documento resume lo que se hizo, lo que se midió y lo que no se pudo concluir. Ya se obtuvo una primera medición en GKE; faltan repeticiones, la configuración de un trabajador, el gasto y la evidencia de apagado.
+Este documento resume lo que se hizo, lo que se midió y lo que no se pudo concluir. Ya se obtuvo una primera medición por configuración en GKE; faltan repeticiones, el gasto y la evidencia de apagado.
 
 ## 1. Motor de filtros
 
@@ -77,7 +77,7 @@ imágenes/s), una mejora de 1.33x. El CSV crudo está en
 caracterizan esta PC; no son directamente comparables con el bench del motor
 hecho en el i5-12450HX.
 
-- **Throughput en GKE:** una ejecución con 3 trabajadores dio 2.22 s para 64 imágenes (28.83 imágenes/s). Es una muestra única, no una mediana; falta repetirla y medir con 1 trabajador. No se compara directamente con el resultado local por ser hardware y entorno distintos.
+- **Throughput en GKE:** con 3 trabajadores, una ejecución dio 2.22 s (28.83 imágenes/s); con 1 trabajador, una ejecución dio 4.30 s (14.88 imágenes/s), sobre 64 imágenes en ambos casos. Cada valor es una muestra única, no una mediana; faltan repeticiones. No se comparan directamente con el resultado local por ser hardware y entorno distintos.
 - **Intento fallido del despliegue:** el rollout inicial agotó el timeout por pods `Pending`; la política de IP externa impedía crear nodos. Al pasar Autopilot a nodos privados se aprovisionaron dos nodos y el trabajo terminó.
 - **Gasto del crédito de Google Cloud y apagado del clúster, con evidencia:** pendiente.
 - **Lecciones del despliegue:** revisar la política de IPs antes de crear el clúster; consultar eventos del autoescalador cuando los pods estén `Pending`; lanzar el Job de medición solo cuando las réplicas estén disponibles.

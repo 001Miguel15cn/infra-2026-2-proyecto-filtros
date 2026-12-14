@@ -221,5 +221,120 @@ docker compose -f deploy/local/docker-compose.yml down -v
 
 ## Despliegue en la nube
 
-La descripción de los manifiestos, el flujo de CI/despliegue y las evidencias
-pendientes está en [docs/03-despliegue.md](docs/03-despliegue.md).
+El despliegue usa GKE Autopilot en `us-central1`, el proyecto
+`keen-gift-517320-b2` y el repositorio Docker `filtros` de Artifact Registry.
+Los detalles y resultados están en [docs/03-despliegue.md](docs/03-despliegue.md).
+
+### Crear o reconectar el clúster
+
+Primero verifica si el clúster ya existe; no ejecutes `create-auto` sobre un
+clúster existente:
+
+```console
+gcloud container clusters list \
+  --location=us-central1 \
+  --project=keen-gift-517320-b2
+```
+
+Si existe, obtén credenciales y continúa con **Publicar imágenes y desplegar**:
+
+```console
+gcloud container clusters get-credentials filtros-gke \
+  --location=us-central1 \
+  --project=keen-gift-517320-b2
+```
+
+Si se eliminó y hay que crearlo nuevamente, verifica primero que existan las
+APIs y una VPC. El primer intento de este proyecto falló porque no tenía una
+red `default`; si no hay una red, créala solo si las políticas del proyecto lo
+permiten:
+
+```console
+gcloud services enable container.googleapis.com compute.googleapis.com \
+  artifactregistry.googleapis.com \
+  --project=keen-gift-517320-b2
+gcloud compute networks list --project=keen-gift-517320-b2
+```
+
+Si no aparece la red `default` y las políticas del proyecto permiten crearla:
+
+```console
+gcloud compute networks create default \
+  --subnet-mode=auto \
+  --project=keen-gift-517320-b2
+```
+
+Luego crea el clúster con nodos privados: la política del proyecto bloquea las
+IP externas de las VMs de GKE. En `create-auto` usa
+`--enable-ip-alias` junto con `--enable-private-nodes`. El comando de
+actualización del clúster no acepta `--enable-ip-alias`.
+
+```console
+gcloud container clusters create-auto filtros-gke \
+  --location=us-central1 \
+  --project=keen-gift-517320-b2 \
+  --enable-ip-alias \
+  --enable-private-nodes
+gcloud container clusters get-credentials filtros-gke \
+  --location=us-central1 \
+  --project=keen-gift-517320-b2
+```
+
+Autopilot puede mostrar cero nodos hasta que haya cargas de trabajo que
+programar; el workflow despliega los pods y espera a que el Deployment esté
+listo. No lances el Job mientras los trabajadores sigan `Pending`.
+
+### Publicar imágenes y desplegar
+
+Para publicar código nuevo, confirma los cambios en una rama y haz merge a
+`main`. El push a `main` inicia
+[`desplegar.yml`](.github/workflows/desplegar.yml), que compila y prueba el
+motor, construye ambas imágenes con el SHA del commit, las publica en Artifact
+Registry y aplica los manifiestos. Un pull request por sí solo no despliega.
+Para desplegar sin merge, usa **Actions → desplegar → Run workflow** y elige
+una rama que contenga los cambios.
+
+El workflow necesita los secretos `WIF_PROVIDER` y `GCP_SA` ya configurados.
+También borra el Job anterior y crea uno nuevo después de que el Deployment
+esté listo. Para medir con una o tres réplicas, deben coincidir
+`spec.replicas` en `deploy/nube/trabajador.yaml` y `N_TRABAJADORES` en
+`deploy/nube/configmap.yaml`; este último valor etiqueta la fila del CSV.
+
+Después de que termine el workflow, espera al Job y lee la fila de medición:
+
+```console
+kubectl get nodes
+kubectl get deployment trabajador
+kubectl wait --for=condition=complete job/despachador --timeout=1800s
+kubectl logs job/despachador | grep '^servicio.csv:'
+```
+
+La salida tendrá el formato `servicio.csv: gke,<trabajadores>,8,64,<segundos>`.
+`kubectl logs` devuelve la fila del Job completado; guarda cada ejecución si
+vas a calcular una mediana. La duración del Job de Kubernetes incluye su
+arranque y no sustituye al tiempo de la fila `servicio.csv`.
+
+### Eliminar y volver a crear
+
+Hazlo solo cuando ya no necesites más mediciones. Guarda primero los logs y la
+evidencia de facturación. En la configuración actual, `trabajador` es
+`ClusterIP` (no se creó un balanceador externo) y el PV del PVC `lote-datos`
+tiene política de reclamación `Delete`. Tras eliminar el clúster, verifica que
+no queden discos; Artifact Registry es independiente y sus imágenes
+permanecen almacenadas y pueden seguir generando coste.
+
+```console
+kubectl get pvc,pv -A
+gcloud container clusters delete filtros-gke \
+  --location=us-central1 \
+  --project=keen-gift-517320-b2
+gcloud container clusters list --project=keen-gift-517320-b2
+gcloud compute disks list --project=keen-gift-517320-b2
+gcloud artifacts repositories describe filtros \
+  --location=us-central1 \
+  --project=keen-gift-517320-b2
+```
+
+La eliminación del clúster es destructiva; la última consulta muestra el
+repositorio que se conserva para el próximo despliegue. Para un nuevo ciclo,
+vuelve a **Crear o reconectar el clúster** y luego ejecuta el workflow.
