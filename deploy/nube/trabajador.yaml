@@ -1,4 +1,4 @@
-# Trabajador: Deployment con tres réplicas y el Service que las reparte.
+# Trabajador: Deployment y Service para las réplicas configuradas.
 # Las imágenes llevan marcadores (__IMAGEN_TRABAJADOR__) que el flujo de
 # Actions sustituye por la etiqueta inmutable ${{ github.sha }} antes de
 # aplicar; ninguna etiqueta es "latest".
@@ -9,7 +9,7 @@ metadata:
   labels:
     app: trabajador
 spec:
-  replicas: 3
+  replicas: 1
   selector:
     matchLabels:
       app: trabajador
@@ -22,8 +22,7 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
-      # Repartir las réplicas entre nodos, para que la medición con tres no
-      # termine con las tres compitiendo por el mismo procesador.
+      # Repartir las réplicas entre nodos cuando haya varios disponibles.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname

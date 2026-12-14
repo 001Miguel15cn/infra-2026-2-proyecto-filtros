@@ -1,6 +1,6 @@
 # 04 · Conclusiones
 
-Este documento resume lo que se hizo, lo que se midió y lo que no se pudo concluir. Las partes del despliegue en la nube quedan marcadas como pendientes porque dependen de mediciones que aún no existen.
+Este documento resume lo que se hizo, lo que se midió y lo que no se pudo concluir. Ya se obtuvo una primera medición en GKE; faltan repeticiones, la configuración de un trabajador, el gasto y la evidencia de apagado.
 
 ## 1. Motor de filtros
 
@@ -49,6 +49,7 @@ Limitaciones del análisis:
 - **Mediciones de Debian que no llegaron al repo.** El `git commit` en el live falló con `Author identity unknown` y no se repitió antes de apagar. Se descubrió al comparar `main` con el informe: faltaban `otsu_sin_relleno`, el `todo.sh` nuevo y el `tabla_perf.py` para CPU híbrido. Se subieron después desde el codespace (commit `a62eb36`). El CSV crudo de 150 filas no se conservó; queda la salida de la corrida en `mediciones/salida-corrida-debian13.md`.
 - **Código descomprimido en la carpeta equivocada.** El `unzip` cayó en `~/Downloads/codigo-live/` y no sobre el repo, y el bucle de medición con `2>/dev/null` no mostró que el binario no tenía la variante nueva.
 - **Un commit con dos correcciones.** Las dos correcciones de Sonar se subieron juntas en `be74e4f`. Se separaron con `git reset --hard` y `git push --force-with-lease` en dos commits.
+- **Primer rollout en GKE.** Los pods quedaron `Pending` porque la política `constraints/compute.vmExternalIpAccess` bloqueaba IP externas para las VMs de Autopilot. Se actualizó el clúster para usar nodos privados; después aparecieron nodos `Ready`, el Deployment quedó en 3/3 y el Job de medición completó. El primer intento del workflow había terminado antes de crear el Job, por lo que se volvió a ejecutar después de que los trabajadores estuvieran listos.
 
 ## 4. Límites
 
@@ -76,7 +77,7 @@ imágenes/s), una mejora de 1.33x. El CSV crudo está en
 caracterizan esta PC; no son directamente comparables con el bench del motor
 hecho en el i5-12450HX.
 
-- **Throughput en GKE:** medir con 1 y 3 réplicas; pendiente.
-- **Intentos fallidos del despliegue:** solo los que fallaron de verdad, con comando, lo observado y la causa. _Pendiente._
-- **Gasto del crédito de Google Cloud y apagado del clúster, con evidencia._ _Pendiente._
-- **Lecciones del despliegue._ _Pendiente._
+- **Throughput en GKE:** una ejecución con 3 trabajadores dio 2.22 s para 64 imágenes (28.83 imágenes/s). Es una muestra única, no una mediana; falta repetirla y medir con 1 trabajador. No se compara directamente con el resultado local por ser hardware y entorno distintos.
+- **Intento fallido del despliegue:** el rollout inicial agotó el timeout por pods `Pending`; la política de IP externa impedía crear nodos. Al pasar Autopilot a nodos privados se aprovisionaron dos nodos y el trabajo terminó.
+- **Gasto del crédito de Google Cloud y apagado del clúster, con evidencia:** pendiente.
+- **Lecciones del despliegue:** revisar la política de IPs antes de crear el clúster; consultar eventos del autoescalador cuando los pods estén `Pending`; lanzar el Job de medición solo cuando las réplicas estén disponibles.
