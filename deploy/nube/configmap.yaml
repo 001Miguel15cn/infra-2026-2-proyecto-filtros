@@ -12,7 +12,7 @@ data:
   URL_TRABAJADOR: "http://trabajador:8000"
   # Solo rotula la fila de servicio.csv; debe coincidir con spec.replicas del
   # Deployment (el despachador no se entera de cuántas réplicas hay).
-  N_TRABAJADORES: "3"
+  N_TRABAJADORES: "1"
   ENTORNO: "gke"
   NUM_IMAGENES: "64"
   ANCHO: "1024"

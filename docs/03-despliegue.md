@@ -1,10 +1,11 @@
 # Despliegue
 
 Este documento describe los archivos de despliegue que hay en el repositorio.
-Los comandos de Docker Compose y las imágenes se pueden validar localmente. La
-configuración de autenticación y ejecución real en Google Cloud no está en
-`.github/workflows/ci.yml`, que por ahora solo contiene CI del motor y las
-pruebas de integración; las evidencias de la nube se dejan como TODO.
+Los comandos de Docker Compose y las imágenes se pueden validar localmente.
+La autenticación y el despliegue real en Google Cloud están en
+`.github/workflows/desplegar.yml`, separados de `.github/workflows/ci.yml`,
+que ejecuta CI del motor y pruebas de integración. Este documento registra
+una primera medición en GKE y deja señalados los datos que aún faltan.
 
 ## Imágenes Docker
 
@@ -170,12 +171,11 @@ kubectl apply -f deploy/nube/despachador-job.yaml
 ```
 
 Las imágenes de los manifiestos llevan los marcadores
-`__IMAGEN_TRABAJADOR__` y `__IMAGEN_DESPACHADOR__`. El flujo de despliegue debe
-sustituirlos con `sed` por las referencias de imagen etiquetadas con
-`${{ github.sha }}`, el SHA del commit, y no por `latest`. El repositorio no
-incluye aún ese flujo ni la ruta del registro: **TODO:** agregar el paso de
-construcción/publicación y la sustitución `sed` con la URI real del registro;
-pegar el manifiesto renderizado como evidencia.
+`__IMAGEN_TRABAJADOR__` y `__IMAGEN_DESPACHADOR__`. El flujo
+[`desplegar.yml`](../.github/workflows/desplegar.yml) los sustituye con `sed`
+por imágenes etiquetadas con `${{ github.sha }}` y las publica en Artifact
+Registry; no usa `latest`. La evidencia del manifiesto renderizado queda
+pendiente.
 
 ## Integración continua y despliegue
 
@@ -188,19 +188,38 @@ sección de SonarQube).
 
 ### Autenticación en Google Cloud
 
-TODO: pegar el método de autenticación configurado (sin exponer secretos), el
-proveedor/proyecto y la evidencia del job exitoso de autenticación.
+El flujo usa Workload Identity Federation mediante
+`google-github-actions/auth@v2`; los valores del proveedor y de la cuenta de
+servicio se leen de los secretos `WIF_PROVIDER` y `GCP_SA`. No se guarda una
+llave JSON en el repositorio. El proyecto es `keen-gift-517320-b2` y el
+Artifact Registry está en `us-central1`. No se incluyen los valores de los
+secretos.
 
 ### Flujo de despliegue
 
-TODO: pegar el flujo de build y publicación de ambas imágenes, la sustitución
-de marcadores por `sed` con `${{ github.sha }}` y los comandos/resultado de
-aplicación de los manifiestos. No usar `latest`.
+El flujo `.github/workflows/desplegar.yml` se ejecuta al hacer push a `main` o
+manualmente con `workflow_dispatch`. Compila y prueba el motor, construye y
+publica las dos imágenes con el SHA del commit, obtiene credenciales del
+clúster, sustituye los marcadores de imagen y aplica PVC, ConfigMap y
+Deployment. Espera el rollout del Deployment hasta 300 segundos, luego elimina
+un Job anterior y aplica `despachador`. El workflow no espera a que el Job
+termine ni recopila su log; eso se comprueba manualmente con `kubectl wait` y
+`kubectl logs`.
 
 ### Evidencia del rollout
 
-TODO: adjuntar la salida fechada del rollout del Deployment y la comprobación
-de que las réplicas quedaron disponibles, junto con el commit desplegado.
+El 13 de diciembre de 2026, en GKE Autopilot `filtros-gke` (`us-central1`),
+las tres réplicas del trabajador quedaron `Ready` y el Job `despachador`
+terminó con `Complete` (1/1; duración Kubernetes: 24 s). La fila emitida por
+el despachador fue `gke,3,8,64,2.22`; los 2.22 s son el tiempo medido del
+servicio, no la duración total del Job ni del aprovisionamiento del clúster.
+
+El primer rollout no pudo programar los pods: el autoescalador informó que la
+política `constraints/compute.vmExternalIpAccess` bloqueaba IP externas para
+las VMs de GKE. Se cambió el clúster a nodos privados con
+`gcloud container clusters update filtros-gke --enable-private-nodes`; la
+configuración quedó en `enablePrivateNodes: true` y posteriormente aparecieron
+nodos `Ready`.
 
 ### SonarQube
 
@@ -389,11 +408,15 @@ hilos OpenMP cada uno pueden competir por los mismos núcleos.
 |---|---:|---:|---:|---:|---:|
 | local | 1 | 8 | 64 | 3.08 | 20.78 |
 | local | 4 | 8 | 64 | 2.32 | 27.59 |
-| GKE | TODO | TODO | TODO | TODO | TODO |
-| GKE | TODO | TODO | TODO | TODO | TODO |
+| GKE | 3 | 8 | 64 | 2.22 | 28.83 |
+| GKE | 1 | 8 | 64 | TODO | TODO |
 
 El throughput se calcula como
 $$\text{imágenes/s}=\frac{\text{imágenes}}{\text{segundos}}.$$
+
+La fila de GKE es una sola ejecución, no una mediana; falta repetirla y medir
+la configuración de un trabajador. No se concluye que GKE sea más rápido que
+la ejecución local: el hardware y el entorno son distintos.
 
 ### Gasto del crédito de Google Cloud
 
