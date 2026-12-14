@@ -17,10 +17,13 @@ contenedor final el compilador, `make` y los encabezados de desarrollo; por
 eso la imagen final contiene lo necesario para ejecutar, no para compilar.
 
 Debian aporta los paquetes que instalan las etapas y `slim` reduce la base
-respecto de una instalación completa. El repositorio declara `trixie-slim`
-para ambas etapas; no documenta por qué se eligió específicamente Trixie ni
-qué compatibilidad concreta motivó esa versión: **TODO:** pegar la decisión
-de versión/base y su evidencia de compatibilidad.
+respecto de una instalación completa. Las imágenes usan `trixie-slim` en ambas
+etapas y en ambas capas finales porque el motor y las herramientas de medición
+validaron un entorno Debian 13 (Trixie): el motor se ejecutó en Debian 13,
+las imágenes construidas sobre Trixie terminaron en Docker Compose local y
+también llegaron a GKE. Esta evidencia demuestra compatibilidad en los
+entornos usados, pero no compara alternativas ni demuestra compatibilidad
+con todas las versiones futuras de Debian.
 
 En las dos imágenes finales, `libstdc++6` satisface la biblioteca dinámica de
 C++ y `libgomp1` es el runtime de OpenMP que requiere el motor. Los procesos
@@ -147,9 +150,24 @@ El Deployment reserva por trabajador `cpu: "1"` y `memory: 256Mi`, y limita a
 OpenMP para evitar que el kernel estrangule esos hilos por un límite menor o
 que se configuren más hilos que CPU disponibles para el contenedor. El Job
 reserva `250m` de CPU y `128Mi` de memoria y limita a `1` CPU y `512Mi`.
-El repositorio no muestra mediciones que justifiquen los valores de memoria o
-los requests concretos: **TODO:** adjuntar las mediciones que respaldan esos
-requests y limits.
+Los valores anteriores son estimaciones operativas, no un ajuste respaldado
+por métricas de uso sostenido. El límite de CPU en el trabajador coincide con
+los dos hilos OpenMP, mientras que los límites de memoria dan margen sobre el
+request; la elección no se presenta como una optimización demostrada.
+
+Para medir su uso real mientras el trabajador y el Job están activos:
+
+```console
+kubectl top nodes
+kubectl top pods -A
+kubectl get pod -l app=trabajador -o \
+  custom-columns='NOMBRE:.metadata.name,CPU_REQUEST:.spec.containers[0].resources.requests.cpu,MEM_REQUEST:.spec.containers[0].resources.requests.memory,CPU_LIMIT:.spec.containers[0].resources.limits.cpu,MEM_LIMIT:.spec.containers[0].resources.limits.memory'
+```
+
+El consumo debe conservarse junto con el número de réplicas y la configuración
+de `N_TRABAJADORES`; la información disponible no permite asignar el pico real
+de memoria a una sola imagen ni justificar todavía los límites sin una corrida
+de carga y un muestreo de recursos.
 
 Las sondas HTTP de disponibilidad y salud tienen `timeoutSeconds: 5` y
 umbrales de fallo de 3 (readiness) y 6 (liveness), con intervalos de 5 y 10
