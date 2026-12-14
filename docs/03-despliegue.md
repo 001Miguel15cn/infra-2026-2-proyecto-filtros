@@ -490,7 +490,4 @@ docs\img\informe-costos.png
 
 ![Estado del clúster](img/estado-cluster.png)
 
-### Apagado del clúster
 
-TODO: pegar evidencia fechada de que el clúster y los recursos facturables se
-apagaron o eliminaron, además de la comprobación final de recursos activos.
