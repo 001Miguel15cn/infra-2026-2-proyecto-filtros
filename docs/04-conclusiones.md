@@ -65,11 +65,18 @@ Limitaciones del análisis:
 - Configurar la identidad de git al empezar cualquier sesión nueva.
 - Guardar el CSV crudo fuera del entorno temporal apenas termina la medición.
 
-## 6. Servicio y nube (pendiente)
+## 6. Servicio y nube (avance)
 
-Esta sección se completa con datos reales y no se escribe antes de medirlos.
+Se midió el servicio local con Docker Compose en Debian 13, Intel Core i5-3470
+(4 CPU, 11 GiB de RAM), Docker 26.1.5 y Compose v5.8.1. Con 64 imágenes de
+1024x1024, concurrencia 8 y cinco repeticiones por configuración, la mediana
+fue 3.08 s con un trabajador (20.78 imágenes/s) y 2.32 s con cuatro (27.59
+imágenes/s), una mejora de 1.33x. El CSV crudo está en
+[`mediciones/servicio.csv`](../mediciones/servicio.csv). Estos resultados
+caracterizan esta PC; no son directamente comparables con el bench del motor
+hecho en el i5-12450HX.
 
-- **Throughput:** Compose con 1 y 4 trabajadores, y GKE con 1 y 3 réplicas, comparado con el motor. _Pendiente._
+- **Throughput en GKE:** medir con 1 y 3 réplicas; pendiente.
 - **Intentos fallidos del despliegue:** solo los que fallaron de verdad, con comando, lo observado y la causa. _Pendiente._
 - **Gasto del crédito de Google Cloud y apagado del clúster, con evidencia._ _Pendiente._
 - **Lecciones del despliegue._ _Pendiente._

@@ -31,8 +31,8 @@ docs/             el informe, en cuatro archivos más el índice
 
 Están resueltos la escala de grises, el desenfoque de caja de 3x3, el
 desenfoque gaussiano separable (este último con una variante por bandas,
-`gaussiano_bandas`) y Sobel; ver `docs/02-motor.md`. El histograma con Otsu
-está declarado en `motor/src/filtros.hpp` y sin implementar.
+`gaussiano_bandas`), Sobel y Otsu; ver `docs/02-motor.md`. Otsu cuenta con
+implementaciones secuencial y paralela en `motor/src/filtros.cpp`.
 
 ## Construir y correr el motor
 

@@ -94,11 +94,9 @@ services:
         condition: service_healthy
 ```
 
-La configuración declara `FILTROS=gris,gaussiano,sobel,otsu`; el README del
-repositorio indica que Otsu aún no está implementado. **TODO:** antes de
-presentar estas ejecuciones como mediciones exitosas, aportar evidencia de la
-implementación de Otsu o registrar una cadena de filtros que sí termine sin
-fallas.
+La configuración declara `FILTROS=gris,gaussiano,sobel,otsu`. La cadena se
+ejecutó correctamente en las mediciones locales: las 64 imágenes terminaron
+con HTTP 200 tanto con un trabajador como con cuatro.
 
 Para ejecutar un trabajador:
 
@@ -374,15 +372,23 @@ C++ del motor; no hay reportes de cobertura; y el escáner asumió Python 3.10 a
 
 ### Throughput de los cuatro escenarios
 
-TODO: pegar las salidas de medición completas y reproducibles para Compose con
-1 y 4 trabajadores, y GKE con 1 y 3 réplicas. Registrar concurrencia, cantidad
-de imágenes, segundos, commit e identificación del entorno; adjuntar capturas
-solo como evidencia de ejecución.
+Las mediciones locales son la mediana de cinco repeticiones por configuración.
+El CSV crudo está en [`mediciones/servicio.csv`](../mediciones/servicio.csv).
+Se usó Debian 13 en un Intel Core i5-3470 a 3.20 GHz (4 CPU, 11 GiB de RAM),
+Docker 26.1.5 y Compose v5.8.1. La configuración procesó 64 imágenes PPM de
+1024x1024 con `gris,gaussiano,sobel,otsu`, concurrencia 8 y
+`OMP_NUM_THREADS=2`; el código medido corresponde al commit `36639c8`.
+
+El tiempo del despachador incluye la lectura de las imágenes, las solicitudes
+HTTP, el procesamiento y la escritura de resultados; excluye la construcción
+de imágenes, la generación del lote y el arranque/health-check de los
+contenedores. La máquina tiene cuatro CPU, así que cuatro trabajadores con dos
+hilos OpenMP cada uno pueden competir por los mismos núcleos.
 
 | entorno | trabajadores | concurrencia | imágenes | segundos | imágenes/s |
 |---|---:|---:|---:|---:|---:|
-| local | TODO | TODO | TODO | TODO | TODO |
-| local | TODO | TODO | TODO | TODO | TODO |
+| local | 1 | 8 | 64 | 3.08 | 20.78 |
+| local | 4 | 8 | 64 | 2.32 | 27.59 |
 | GKE | TODO | TODO | TODO | TODO | TODO |
 | GKE | TODO | TODO | TODO | TODO | TODO |
 
